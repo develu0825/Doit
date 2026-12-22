@@ -1,0 +1,24 @@
+import type { Subject } from './subjects';
+import type { SessionStatus } from './session';
+
+/** Cloud Functions callable 요청/응답 타입. 클라이언트와 서버가 같이 쓴다. */
+export interface Api {
+  createProfile: { req: { name: string }; res: { ok: true } };
+  createClass: { req: { name: string }; res: { classId: string; inviteCode: string } };
+  joinClass: { req: { inviteCode: string }; res: { classId: string } };
+  startSession: { req: { subject: Subject }; res: { sessionId: string } };
+  heartbeat: { req: { sessionId: string }; res: HeartbeatRes };
+  pauseSession: { req: { sessionId: string; reason: 'user' | 'hidden' }; res: HeartbeatRes };
+  resumeSession: { req: { sessionId: string }; res: { ok: true } };
+  confirmFocus: { req: { sessionId: string }; res: { ok: true } };
+  endSession: { req: { sessionId: string }; res: { validSec: number } };
+}
+
+export interface HeartbeatRes {
+  status: SessionStatus;
+  validSec: number;
+  todaySec: number;
+  focusCheckDue: boolean;
+}
+
+export type ApiName = keyof Api;

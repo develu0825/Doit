@@ -1,0 +1,110 @@
+// M1 통합 스모크 테스트. 에뮬레이터 위에서 실행한다:
+//   npx firebase emulators:exec --project demo-doit "node scripts/smoke-m1.mjs"
+import assert from 'node:assert/strict';
+import { initializeApp } from 'firebase/app';
+import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
+import { connectFirestoreEmulator, doc, getDoc, getFirestore, setDoc } from 'firebase/firestore';
+import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
+import { initializeApp as initAdmin } from 'firebase-admin/app';
+import { getFirestore as getAdminDb, Timestamp } from 'firebase-admin/firestore';
+
+const projectId = 'demo-doit';
+process.env.FIRESTORE_EMULATOR_HOST ??= '127.0.0.1:8080';
+const admin = getAdminDb(initAdmin({ projectId }));
+
+function client(name) {
+  const app = initializeApp({ apiKey: 'demo-key', projectId, appId: name }, name);
+  const auth = getAuth(app);
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  const db = getFirestore(app);
+  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  const fns = getFunctions(app, 'asia-northeast3');
+  connectFunctionsEmulator(fns, '127.0.0.1', 5001);
+  const call = async (fn, data) => (await httpsCallable(fns, fn)(data)).data;
+  return { auth, db, call };
+}
+
+async function rejects(promise, code, label) {
+  try {
+    await promise;
+  } catch (e) {
+    assert.match(String(e.code), new RegExp(code), label);
+    console.log(`  ✓ ${label} (${e.code})`);
+    return;
+  }
+  assert.fail(`${label}: should have failed`);
+}
+
+const A = client('a');
+const B = client('b');
+await signInAnonymously(A.auth);
+await signInAnonymously(B.auth);
+const uidA = A.auth.currentUser.uid;
+
+console.log('반 만들기 / 입장');
+await rejects(A.call('createClass', { name: '2-3' }), 'failed-precondition', '프로필 없이 반 생성 거부');
+await A.call('createProfile', { name: '철수' });
+const { classId, inviteCode } = await A.call('createClass', { name: '2학년 3반' });
+assert.equal(inviteCode.length, 6);
+await B.call('createProfile', { name: '영희' });
+await rejects(B.call('joinClass', { inviteCode: 'ZZZZZZ' }), 'not-found', '없는 초대코드 거부');
+await B.call('joinClass', { inviteCode: inviteCode.toLowerCase() });
+const cls = (await getDoc(doc(B.db, 'classes', classId))).data();
+assert.equal(cls.memberUids.length, 2);
+console.log(`  ✓ 초대코드 ${inviteCode} 로 2명 입장`);
+
+console.log('공부 세션');
+await rejects(A.call('startSession', { subject: 'gaming' }), 'invalid-argument', '없는 과목 거부');
+const { sessionId } = await A.call('startSession', { subject: 'math' });
+
+// 60초 공부한 것처럼 lastBeat를 당긴다.
+const backdate = (sec) =>
+  admin.doc(`sessions/${sessionId}`).update({ lastBeat: Timestamp.fromMillis(Date.now() - sec * 1000) });
+await backdate(60);
+let hb = await A.call('heartbeat', { sessionId });
+assert.ok(hb.validSec >= 60 && hb.validSec <= 61, `60초 인정 (got ${hb.validSec})`);
+console.log(`  ✓ heartbeat 60초 인정 → validSec=${hb.validSec}`);
+
+await backdate(600);
+hb = await A.call('heartbeat', { sessionId });
+assert.ok(hb.validSec - 60 <= 91, `긴 공백은 90초까지만 (got ${hb.validSec})`);
+console.log(`  ✓ 10분 공백은 90초만 인정 → validSec=${hb.validSec}`);
+
+const paused = await A.call('pauseSession', { sessionId, reason: 'user' });
+assert.equal(paused.status, 'paused');
+await backdate(300);
+hb = await A.call('heartbeat', { sessionId });
+assert.equal(hb.validSec, paused.validSec, '일시정지 중엔 시간 안 쌓임');
+console.log('  ✓ 일시정지 중 시간 안 쌓임');
+await A.call('resumeSession', { sessionId });
+await rejects(A.call('confirmFocus', { sessionId }), 'failed-precondition', '집중 체크 시간 전 응답 거부');
+
+// 집중 체크를 놓친 상황: 체크 시각을 5분 전으로 당긴다.
+await admin.doc(`sessionSecrets/${sessionId}`).set({ focusCheckAt: Timestamp.fromMillis(Date.now() - 300_000) });
+await backdate(60);
+hb = await A.call('heartbeat', { sessionId });
+assert.equal(hb.status, 'paused');
+assert.equal((await admin.doc(`sessions/${sessionId}`).get()).get('pauseReason'), 'focus_missed');
+console.log('  ✓ 집중 체크 놓치면 자동 일시정지');
+
+await A.call('resumeSession', { sessionId });
+await admin.doc(`sessionSecrets/${sessionId}`).set({ focusCheckAt: Timestamp.fromMillis(Date.now() - 10_000) });
+await A.call('confirmFocus', { sessionId });
+console.log('  ✓ 기한 안에 집중 체크 응답 성공');
+
+const { validSec } = await A.call('endSession', { sessionId });
+const user = (await admin.doc(`users/${uidA}`).get()).data();
+assert.equal(user.activeSessionId, null);
+const daily = (await admin.collection('dailyStats').where('uid', '==', uidA).get()).docs[0].data();
+assert.equal(daily.totalSec, validSec);
+assert.equal(daily.bySubject.math, validSec);
+console.log(`  ✓ 종료 → dailyStats 수학 ${validSec}초 기록`);
+
+console.log('보안 규칙');
+await rejects(setDoc(doc(A.db, 'users', uidA), { xp: 99999 }, { merge: true }), 'permission-denied', '클라이언트 xp 수정 거부');
+await rejects(getDoc(doc(A.db, 'sessionSecrets', sessionId)), 'permission-denied', '집중 체크 시각 읽기 거부');
+await rejects(getDoc(doc(B.db, 'sessions', sessionId)), 'permission-denied', '남의 세션 읽기 거부');
+await rejects(getDoc(doc(A.db, 'inviteCodes', inviteCode)), 'permission-denied', '초대코드 목록 읽기 거부');
+
+console.log('\n✅ M1 스모크 테스트 통과');
+process.exit(0);

@@ -20,6 +20,7 @@ service cloud.firestore {
       allow read: if signedIn();
       allow write: if false;
     }
+    // inviteCodes, sessionSecrets 는 규칙이 없으므로 클라이언트 접근 불가 (서버 전용).
     match /items/{itemId} {
       allow read: if true;
       allow write: if false;

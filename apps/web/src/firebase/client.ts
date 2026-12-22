@@ -2,7 +2,7 @@ import { initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
 import { connectDatabaseEmulator, getDatabase } from 'firebase/database';
-import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
+import { connectFunctionsEmulator, getFunctions } from 'firebase/functions';
 
 const env = import.meta.env;
 const projectId = env.VITE_FB_PROJECT_ID || 'demo-doit';
@@ -28,8 +28,3 @@ if (useEmulators) {
   connectDatabaseEmulator(rtdb, '127.0.0.1', 9000);
   connectFunctionsEmulator(functions, '127.0.0.1', 5001);
 }
-
-export const callPing = httpsCallable<void, { ok: boolean; uid: string | null; serverTime: number; sampleLevel: number }>(
-  functions,
-  'ping',
-);
