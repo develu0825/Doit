@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
-import { normalizeAppearance } from '@doit/shared';
+import { CAFE_ID, normalizeAppearance } from '@doit/shared';
 import { PhaserGame } from './game/PhaserGame';
 import { useAuthBootstrap } from './hooks/useAuthBootstrap';
-import { leaveAndSignOut, useMyBubble, usePresence } from './hooks/usePresence';
+import { useMyBubble, usePresence } from './hooks/usePresence';
 import { useAutoPresence } from './hooks/useAutoPresence';
 import { useChat } from './hooks/useChat';
 import { EMOTES, type PresenceState } from './multiplayer/presence';
 import { useAuthStore } from './stores/auth';
 import { gameEvents, useGameStore } from './stores/game';
-import { call } from './firebase/api';
+import { call, errorMessage } from './firebase/api';
 import { askNotificationOnce, studyAction, useStudySession } from './hooks/useStudySession';
 import { useStudyStore } from './stores/study';
 import { Banners } from './ui/hud/Banners';
@@ -38,7 +38,7 @@ function ScreenFade({ screen }: { screen: string }) {
 export function App() {
   useAuthBootstrap();
   const { status, profile } = useAuthStore();
-  const screen = status === 'loading' || (status === 'signedIn' && profile === undefined) ? 'loading' : status === 'signedOut' ? 'login' : !profile?.classId ? 'onboarding' : 'main';
+  const screen = status === 'loading' || (status === 'signedIn' && profile === undefined) ? 'loading' : status === 'signedOut' ? 'login' : !profile ? 'onboarding' : 'main';
   return (
     <>
       <Screen />
@@ -59,8 +59,23 @@ function Screen() {
     );
   }
   if (status === 'signedOut') return <LoginScreen />;
-  if (!profile?.classId) return <OnboardingScreen />;
+  if (!profile) return <OnboardingScreen />;
+  if (profile.classId !== CAFE_ID) return <MovingToCafe />;
   return <MainScreen />;
+}
+
+/** 예전에 반을 나눠 쓰던 계정: 카페 하나로 옮긴다 (한 번만) */
+function MovingToCafe() {
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    call('enterCafe', {}).catch((e) => setError(errorMessage(e)));
+  }, []);
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-4 bg-[#1a120d]">
+      <img src="/icon.svg" alt="" className="pulse-soft h-16 w-16" />
+      <div className="text-xs text-dim">{error ?? '카페로 들어가는 중…'}</div>
+    </div>
+  );
 }
 
 /** React 상태 → 게임 씬 (외형, 이름, 공부 중 자리 고정) */
@@ -79,7 +94,6 @@ function MainScreen() {
   useStudySession();
   useSyncGame();
   const [charOpen, setCharOpen] = useState(false);
-  const [leaving, setLeaving] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
   const [emote, setEmote] = useState<PresenceState['emote']>(null);
@@ -122,18 +136,11 @@ function MainScreen() {
         studyAction(() => call('startSession', { category: 'dev', title: '작업' }));
       } else if (sess.status === 'paused') studyAction(() => call('resumeSession', { sessionId: sess.id }));
     };
-    // 문으로 나가면: 기록(진행 중 작업) 저장 → 로그아웃
-    const onExit = () => {
-      setLeaving(true);
-      setTimeout(() => leaveAndSignOut(), 800);
-    };
     gameEvents.on('leaveWhileWorking', onLeave);
     gameEvents.on('seated', onSeated);
-    gameEvents.on('exitDoor', onExit);
     return () => {
       gameEvents.off('leaveWhileWorking', onLeave);
       gameEvents.off('seated', onSeated);
-      gameEvents.off('exitDoor', onExit);
     };
   }, []);
 
@@ -176,14 +183,6 @@ function MainScreen() {
         {charOpen && <CharacterWindow onClose={() => setCharOpen(false)} />}
         {shopOpen && <ShopWindow onClose={() => setShopOpen(false)} />}
         {statsOpen && <StatsWindow onClose={() => setStatsOpen(false)} />}
-        {leaving && (
-          <div className="screen-dim pointer-events-auto absolute inset-0 z-50 grid place-items-center bg-[#0f0907]">
-            <div className="text-center">
-              <img src="/icon.svg" alt="" className="mx-auto h-16 w-16 opacity-80" />
-              <div className="mt-3 text-sm text-muted">오늘 기록을 저장했어요. 또 와요!</div>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );

@@ -36,7 +36,6 @@ export class WorldScene extends Phaser.Scene {
   private home = { x: 0, y: 0 };
   private hoverLabel!: Phaser.GameObjects.Text;
   private hoverSeat: Seat | null = null;
-  private hoverDoor = false;
   private exitPending = false;
   private exited = false;
   private stairsReadyAt = 0;
@@ -371,11 +370,6 @@ export class WorldScene extends Phaser.Scene {
   private onClick(wx: number, wy: number) {
     if (useGameStore.getState().locked) this.requestBreak();
     const goal = this.pickTile(wx, wy);
-    if (this.isDoor(goal) && this.map.door) {
-      this.walkTo({ col: 0, row: Math.floor((this.map.door[0] + this.map.door[1]) / 2) });
-      this.exitPending = true;
-      return;
-    }
     if (this.isStairs(goal)) {
       this.walkTo({ col: this.map.stairsGate.cols[0], row: this.map.rows - 1 }, null, { col: this.map.stairsGate.cols[0] + 1, row: this.map.rows - 0.6 });
       this.exitPending = true;
@@ -499,12 +493,6 @@ export class WorldScene extends Phaser.Scene {
     return out;
   }
 
-  /** 문 (왼쪽 벽): 문 앞 바닥이나 문 자체를 누르면 나간다 */
-  private isDoor(t: Tile) {
-    const d = this.map.door;
-    if (!d) return false;
-    return (t.col <= 0 && t.row >= Math.floor(d[0]) - 1 && t.row <= Math.ceil(d[1]) + 1) || (t.col === 0 && t.row >= Math.floor(d[0]) && t.row < Math.ceil(d[1]));
-  }
 
   /** 앞쪽 칸막이에 난 계단 (계단 자체나 그 앞 칸) */
   private isStairs(t: Tile) {
@@ -528,21 +516,6 @@ export class WorldScene extends Phaser.Scene {
   private onHover(wx: number, wy: number) {
     if (useGameStore.getState().spectator) return;
     const tile = this.pickTile(wx, wy);
-    if (this.isDoor(tile)) {
-      if (this.hoverSeat) chairRegistry.get(this.hoverSeat.id)?.(false);
-      this.hoverSeat = null;
-      this.hoverMarker.clear();
-      const top = project(0.5 * UNIT, 16.6 * UNIT, 120);
-      this.hoverLabel.setText('나가기').setPosition(top.x, top.y).setVisible(true);
-      this.input.setDefaultCursor('pointer');
-      this.hoverDoor = true;
-      return;
-    }
-    if (this.hoverDoor) {
-      this.hoverDoor = false;
-      this.hoverLabel.setText('앉기').setVisible(false);
-      this.input.setDefaultCursor('default');
-    }
     const seat = this.seatAt(tile);
     const ok = seat && seat.id !== this.seat?.id && !this.takenSeats().has(seat.id) ? seat : null;
     if (ok === this.hoverSeat) return;
@@ -668,22 +641,11 @@ export class WorldScene extends Phaser.Scene {
     useGameStore.setState({ player: { col, row }, seatId, zone: this.seat?.zone ?? null });
   }
 
-  /** 문 앞에 도착했거나(누른 경우) 문 쪽으로 걸어 들어가면 나간다. 계단 쪽으로 걸어가면 다른 층으로 */
+  /** 계단 쪽으로 걸어가면(누른 경우 도착하면) 다른 층으로. 문은 장식이라 나가지 않는다 */
   private checkExit(sx: number, sy: number) {
     if (this.exited) return;
     const { col, row } = this.player;
     const arrived = this.exitPending && !this.path.length;
-    const d = this.map.door;
-    if (d && col < 0.9 && row > d[0] && row < d[1]) {
-      const pushing = (sx || sy) && sx + sy < 0; // 화면 기준 왼쪽 위(= -col) 로 미는 중
-      if (arrived || pushing) {
-        this.exited = true;
-        this.player.setPose('walk', Math.PI);
-        this.cameras.main.fadeOut(700, 10, 6, 4);
-        gameEvents.emit('exitDoor');
-        return;
-      }
-    }
     const [c0, c1] = this.map.stairsGate.cols;
     if (this.time.now < this.stairsReadyAt) return;
     if (row > this.map.rows - 0.85 && col >= c0 && col <= c1 + 1) {

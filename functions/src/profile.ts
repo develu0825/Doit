@@ -1,5 +1,5 @@
 import { FieldValue } from 'firebase-admin/firestore';
-import { STATS, normalizeAppearance, randomAppearance } from '@doit/shared';
+import { CAFE_ID, STATS, normalizeAppearance, randomAppearance } from '@doit/shared';
 import { callable, db, HttpsError, requireString } from './util';
 
 export const createProfile = callable<'createProfile'>(async (data, uid) => {
@@ -15,7 +15,7 @@ export const createProfile = callable<'createProfile'>(async (data, uid) => {
     const zeros = Object.fromEntries(STATS.map((s) => [s, 0]));
     tx.set(ref, {
       name,
-      classId: null,
+      classId: CAFE_ID,
       activeSessionId: null,
       level: 1,
       xp: 0,
@@ -30,6 +30,8 @@ export const createProfile = callable<'createProfile'>(async (data, uid) => {
       equipped: {},
       createdAt: FieldValue.serverTimestamp(),
     });
+    // 만들자마자 카페 멤버로
+    tx.set(db().doc(`classes/${CAFE_ID}`), { name: 'Doit 카페', memberUids: FieldValue.arrayUnion(uid) }, { merge: true });
   });
   return { ok: true };
 });

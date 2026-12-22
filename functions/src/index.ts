@@ -3,7 +3,7 @@ import { onCall } from 'firebase-functions/v2/https';
 import { levelFromXp } from '@doit/shared';
 
 export { createProfile, allocateStat } from './profile';
-export { createClass, joinClass } from './classes';
+export { enterCafe } from './classes';
 export { buyItem, equipItem } from './shop';
 export { pruneChat } from './chat';
 export { billingGuard } from './billing';

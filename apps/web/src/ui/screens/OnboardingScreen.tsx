@@ -12,14 +12,11 @@ import { TitleBackdrop } from './TitleBackdrop';
 
 const SPIN: Facing[] = ['pr', 'pc', 'nr', 'nc'];
 
-/** 캐릭터 만들기: 외형 + 닉네임 + 반 입장/생성 */
+/** 캐릭터 만들기: 외형 + 닉네임. 만들면 바로 카페로 */
 export function OnboardingScreen() {
   const profile = useAuthStore((s) => s.profile);
   const [name, setName] = useState(profile?.name ?? '');
   const [look, setLook] = useState<Appearance>(() => (profile?.appearance ? normalizeAppearance(profile.appearance) : randomAppearance()));
-  const [mode, setMode] = useState<'join' | 'create'>('join');
-  const [className, setClassName] = useState('');
-  const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [spin, setSpin] = useState(0);
@@ -29,15 +26,13 @@ export function OnboardingScreen() {
     return () => clearInterval(t);
   }, []);
 
-  const canSubmit = name.trim() && (mode === 'join' ? code.trim().length === 6 : className.trim());
+  const canSubmit = !!name.trim();
 
   async function submit() {
     setBusy(true);
     setError(null);
     try {
       await call('createProfile', { name, appearance: look });
-      if (mode === 'join') await call('joinClass', { inviteCode: code });
-      else await call('createClass', { name: className });
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -71,28 +66,10 @@ export function OnboardingScreen() {
         </div>
 
         <div className="mt-6 border-t border-line pt-5">
-          <div className="mb-3 flex gap-1.5">
-            <button onClick={() => setMode('join')} className={`chip ${mode === 'join' ? 'on' : ''}`}>
-              초대코드로 입장
-            </button>
-            <button onClick={() => setMode('create')} className={`chip ${mode === 'create' ? 'on' : ''}`}>
-              새 반 만들기
-            </button>
-          </div>
-          <div className="flex gap-2">
-            {mode === 'join' ? (
-              <input
-                className="input text-center tracking-[0.4em] uppercase"
-                maxLength={6}
-                value={code}
-                onChange={(e) => setCode(e.target.value.toUpperCase())}
-                placeholder="ABC123"
-              />
-            ) : (
-              <input className="input" maxLength={20} value={className} onChange={(e) => setClassName(e.target.value)} placeholder="예: 2학년 3반" />
-            )}
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs text-muted">만들면 바로 카페로 들어가요. 모두 같은 카페에서 만나요.</p>
             <Button disabled={!canSubmit || busy} onClick={submit} icon="play">
-              {busy ? '준비 중' : '입장'}
+              {busy ? '준비 중' : '카페 들어가기'}
             </Button>
           </div>
           {error && <p className="mt-2 text-xs text-bad">{error}</p>}

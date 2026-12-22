@@ -41,17 +41,18 @@ await signInAnonymously(A.auth);
 await signInAnonymously(B.auth);
 const uidA = A.auth.currentUser.uid;
 
-console.log('반 만들기 / 입장');
-await rejects(A.call('createClass', { name: '2-3' }), 'failed-precondition', '프로필 없이 반 생성 거부');
+console.log('카페 입장 (반 없이 모두 한 곳)');
+await rejects(A.call('enterCafe', {}), 'failed-precondition', '프로필 없이 입장 거부');
 await A.call('createProfile', { name: '철수' });
-const { classId, inviteCode } = await A.call('createClass', { name: '2학년 3반' });
-assert.equal(inviteCode.length, 6);
 await B.call('createProfile', { name: '영희' });
-await rejects(B.call('joinClass', { inviteCode: 'ZZZZZZ' }), 'not-found', '없는 초대코드 거부');
-await B.call('joinClass', { inviteCode: inviteCode.toLowerCase() });
+const classId = 'cafe';
+assert.equal((await getDoc(doc(A.db, 'users', uidA))).data().classId, classId);
+// 예전 반에 있던 계정도 카페로 옮겨진다
+await admin.doc(`users/${B.auth.currentUser.uid}`).update({ classId: 'old-class' });
+assert.equal((await B.call('enterCafe', {})).classId, classId);
 const cls = (await getDoc(doc(B.db, 'classes', classId))).data();
-assert.equal(cls.memberUids.length, 2);
-console.log(`  초대코드 ${inviteCode} 로 2명 입장`);
+assert.ok(cls.memberUids.includes(uidA) && cls.memberUids.includes(B.auth.currentUser.uid));
+console.log('  2명 모두 카페에 입장'); 
 
 console.log('작업 세션');
 await rejects(A.call('startSession', { category: 'gaming', title: 'x' }), 'invalid-argument', '없는 작업 종류 거부');
@@ -156,7 +157,7 @@ await rejects(setDoc(doc(A.db, 'users', uidA), { appearance: { ...look, hair: 99
 await rejects(setDoc(doc(B.db, 'users', uidA), { appearance: look }, { merge: true }), 'permission-denied', '남의 외형 변경 거부');
 await rejects(getDoc(doc(A.db, 'sessionSecrets', sessionId)), 'permission-denied', '집중 체크 시각 읽기 거부');
 await rejects(getDoc(doc(B.db, 'sessions', sessionId)), 'permission-denied', '남의 세션 읽기 거부');
-await rejects(getDoc(doc(A.db, 'inviteCodes', inviteCode)), 'permission-denied', '초대코드 목록 읽기 거부');
+await rejects(getDoc(doc(A.db, 'inviteCodes', 'ANY123')), 'permission-denied', '서버 전용 컬렉션 읽기 거부');
 
 console.log('\n스모크 테스트 통과');
 process.exit(0);

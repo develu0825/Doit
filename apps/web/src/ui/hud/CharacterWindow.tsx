@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { leaveAndSignOut } from '../../hooks/usePresence';
 import { doc, updateDoc } from 'firebase/firestore';
 import { STATS, STAT_DESC, STAT_LABELS, levelFromXp, normalizeAppearance, statLevelFromMinutes, totalStat, type Appearance, type Stat } from '@doit/shared';
 import { db } from '../../firebase/client';
@@ -13,8 +14,7 @@ import { Bar, Button, Modal } from '../kit';
 const FACINGS: Facing[] = ['pr', 'pc', 'nr', 'nc'];
 
 export function CharacterWindow({ onClose }: { onClose: () => void }) {
-  const { uid, profile, clazz } = useAuthStore();
-  const [copied, setCopied] = useState(false);
+  const { uid, profile } = useAuthStore();
   const [tab, setTab] = useState<'stats' | 'look'>('stats');
   const [look, setLook] = useState<Appearance>(() => normalizeAppearance(profile?.appearance));
   const [facing, setFacing] = useState(0);
@@ -52,23 +52,6 @@ export function CharacterWindow({ onClose }: { onClose: () => void }) {
               {xpInLevel} / {xpNeeded}
             </div>
           </div>
-          {clazz && (
-            <button
-              onClick={async () => {
-                await navigator.clipboard.writeText(clazz.inviteCode);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
-              }}
-              className="tile mt-3 w-full justify-between text-xs"
-              title="친구에게 이 코드를 알려주면 같은 카페로 들어와요"
-            >
-              <span className="min-w-0 truncate text-muted">{clazz.name} 초대코드</span>
-              <span className="flex items-center gap-1 font-bold tracking-widest text-accent-soft">
-                {clazz.inviteCode}
-                <Icon name={copied ? 'check' : 'copy'} size={12} />
-              </span>
-            </button>
-          )}
           <div className="mt-2 flex w-full justify-around text-xs text-muted">
             <span className="flex items-center gap-1">
               <Icon name="coins" size={14} className="text-accent-soft" />
@@ -128,6 +111,12 @@ export function CharacterWindow({ onClose }: { onClose: () => void }) {
           )}
           {error && <p className="mt-2 text-xs text-bad">{error}</p>}
         </div>
+      </div>
+      {/* 로그아웃: 진행 중인 작업은 저장하고 나간다 */}
+      <div className="mt-4 flex justify-end border-t border-line pt-3">
+        <button onClick={() => leaveAndSignOut()} className="text-xs text-dim outline-none hover:text-muted">
+          로그아웃
+        </button>
       </div>
     </Modal>
   );

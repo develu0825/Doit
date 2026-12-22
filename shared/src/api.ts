@@ -3,11 +3,14 @@ import type { Appearance } from './avatar';
 import type { Slot } from './items';
 import type { SessionStatus } from './session';
 
+/** 모두가 들어오는 카페 하나 (반을 나누지 않는다). Firestore classes/{CAFE_ID}, RTDB rooms/{CAFE_ID} */
+export const CAFE_ID = 'cafe';
+
 /** Cloud Functions callable 요청/응답 타입. 클라이언트와 서버가 같이 쓴다. */
 export interface Api {
   createProfile: { req: { name: string; appearance?: Appearance }; res: { ok: true } };
-  createClass: { req: { name: string }; res: { classId: string; inviteCode: string } };
-  joinClass: { req: { inviteCode: string }; res: { classId: string } };
+  /** 예전에 다른 반에 있던 계정을 카페로 옮긴다 */
+  enterCafe: { req: Record<string, never>; res: { classId: string } };
   startSession: { req: { category: Category; title: string }; res: { sessionId: string } };
   heartbeat: { req: { sessionId: string }; res: HeartbeatRes };
   pauseSession: { req: { sessionId: string }; res: HeartbeatRes };

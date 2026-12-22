@@ -1,18 +1,14 @@
 // 개발용 봇 반 친구들. 에뮬레이터가 떠 있을 때:
-//   npm run bots -- <초대코드> [봇 수]
+//   npm run bots -- [봇 수]
 // 일부는 자리에 앉아 공부(실제 세션 + heartbeat), 일부는 인도를 걸어다닌다. Ctrl+C 로 정리하고 종료.
 import { initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
 import { connectDatabaseEmulator, getDatabase, onDisconnect, ref, remove, set } from 'firebase/database';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
-import { CATEGORIES, randomAppearance, type Category } from '@doit/shared';
+import { CAFE_ID, CATEGORIES, randomAppearance, type Category } from '@doit/shared';
 import { buildCafe, buildLounge } from '../apps/web/src/game/world/cafe';
 
-const [inviteCode, countArg] = process.argv.slice(2);
-if (!inviteCode) {
-  console.error('사용법: npm run bots -- <초대코드> [봇 수]');
-  process.exit(1);
-}
+const [countArg] = process.argv.slice(2);
 const COUNT = Number(countArg ?? 5);
 const NAMES = ['민준', '서연', '도윤', '하은', '지호', '수아', '예준', '지유', '시우', '채원'];
 const EMOTES = ['안녕!', '화이팅', 'ㅋㅋㅋ', '굿', '졸려', '도와줘'];
@@ -47,7 +43,7 @@ async function spawn(i: number, sleeper = false): Promise<Bot> {
   const name = `${NAMES[i % NAMES.length]}(봇)`;
   const appearance = randomAppearance();
   await call('createProfile', { name, appearance });
-  const { classId } = await call<{ classId: string }>('joinClass', { inviteCode });
+  const classId = CAFE_ID; // 프로필을 만들면 바로 카페로 들어간다
   const me = ref(db, `rooms/${classId}/presence/${user.uid}`);
   await onDisconnect(me).remove();
 
@@ -143,7 +139,7 @@ async function spawn(i: number, sleeper = false): Promise<Bot> {
   };
 }
 
-console.log(`봇 ${COUNT}명을 반(${inviteCode})에 보내는 중…`);
+console.log(`봇 ${COUNT}명을 카페에 보내는 중…`);
 const bots: Bot[] = [];
 for (let i = 0; i < COUNT; i++) bots.push(await spawn(i));
 // 2층 라운지에서 자는 봇 두 명

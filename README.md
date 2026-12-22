@@ -35,7 +35,7 @@ npm install
 npm start           # 에뮬레이터 + 웹 한 번에 → http://localhost:5173 (에뮬레이터 UI: :4000)
 npm test            # 게임 공식 단위 테스트
 npm run test:smoke  # 에뮬레이터 위에서 전체 흐름 통합 테스트
-npm run bots -- <초대코드> 6   # 개발용 봇 친구 6명 (공부·산책), Ctrl+C 로 종료
+npm run bots -- 6   # 개발용 봇 친구 6명 (공부·산책), Ctrl+C 로 종료
 ```
 
 개발 모드는 실제 Firebase 프로젝트 없이 `demo-doit` 데모 프로젝트와 로컬 에뮬레이터로 동작합니다.
