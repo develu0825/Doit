@@ -142,15 +142,6 @@ class Panorama {
   }
 }
 
-interface Drop {
-  x: number;
-  y: number;
-  r: number;
-  vy: number;
-  sliding: boolean;
-  trail: { x: number; y: number; r: number; a: number }[];
-}
-
 interface Streak {
   x: number;
   y: number;
@@ -168,12 +159,13 @@ class RainWindow {
   private ph: number;
   private ox: number; // 파노라마 안에서 이 창의 시작 위치(px)
   private oy: number;
-  private drops: Drop[] = [];
   private streaks: Streak[] = [];
   private R = rand(Math.floor(Math.random() * 1e6));
   private minX: number;
   private minY: number;
   private haze: CanvasGradient | null = null;
+  private frost: HTMLCanvasElement | null = null;
+  private time = 0;
 
   constructor(
     scene: Phaser.Scene,
@@ -206,60 +198,40 @@ class RainWindow {
       .setDisplaySize(maxX - this.minX, maxY - this.minY)
       .setDepth(depth);
 
-    for (let i = 0; i < 18; i++) this.drops.push(this.newDrop(true));
-    for (let i = 0; i < 60; i++) this.streaks.push(this.newStreak(true));
+    for (let i = 0; i < 70; i++) this.streaks.push(this.newStreak(true));
   }
 
-  private newDrop(anywhere: boolean): Drop {
-    const R = this.R;
-    return {
-      x: R() * this.pw,
-      y: anywhere ? R() * this.ph : -10,
-      r: (0.8 + R() * 2.2) * RES,
-      vy: 0,
-      sliding: false,
-      trail: [],
-    };
-  }
-
+  /** 눈송이 (len: 크기, v: 떨어지는 속도, a: 밝기). 가까운 눈송이일수록 크고 빠르다 */
   private newStreak(anywhere: boolean): Streak {
     const R = this.R;
+    const near = R();
     return {
       x: R() * (this.pw + 40) - 20,
-      y: anywhere ? R() * this.ph : -R() * 60,
-      len: (6 + R() * 14) * RES,
-      v: (260 + R() * 240) * RES,
-      a: 0.08 + R() * 0.18,
+      y: anywhere ? R() * this.ph : -R() * 30,
+      len: (0.5 + near * 1.3) * RES,
+      v: (10 + near * 22 + R() * 6) * RES,
+      a: 0.35 + near * 0.5,
     };
   }
 
   update(dt: number, flash: number) {
     const c = this.pc;
-    const { pw, ph, R } = this;
+    const { pw, ph } = this;
 
     // 1. 젖은 유리 너머 (살짝 뭉개진) 풍경
     c.globalCompositeOperation = 'source-over';
     c.drawImage(this.pano.soft, this.ox, this.oy, pw, ph, 0, 0, pw, ph);
 
-    // 2. 바깥 빗줄기 (바람에 살짝 기울게)
-    c.lineCap = 'round';
-    c.lineWidth = 0.55 * RES;
+    // 2. 바깥에 내리는 눈 (좌우로 살랑이며 천천히)
+    this.time += dt;
     for (const s of this.streaks) {
       s.y += s.v * dt;
-      s.x -= s.v * dt * 0.12;
+      s.x += Math.sin(this.time * 1.3 + s.len * 3 + s.a * 7) * 9 * RES * dt;
       if (s.y - s.len > ph) Object.assign(s, this.newStreak(false));
-      c.strokeStyle = `rgba(205,215,235,${s.a})`;
-      c.beginPath();
-      c.moveTo(s.x, s.y);
-      c.lineTo(s.x + s.len * 0.12, s.y - s.len);
-      c.stroke();
+      c.fillStyle = `rgba(245,248,255,${s.a})`;
+      c.fillRect(s.x - s.len / 2, s.y - s.len / 2, s.len, s.len);
     }
-
-    // 3. 번개
-    if (flash > 0) {
-      c.fillStyle = `rgba(200,215,255,${flash * 0.55})`;
-      c.fillRect(0, 0, pw, ph);
-    }
+    void flash; // 눈 오는 밤엔 번개가 없다
 
     // 4. 유리 김서림 + 실내 반사
     if (!this.haze) {
@@ -270,28 +242,34 @@ class RainWindow {
     c.fillStyle = this.haze;
     c.fillRect(0, 0, pw, ph);
 
-    // 5. 유리 물방울: 안쪽은 풍경이 뒤집혀 선명하게 비친다 (굴절)
-    for (const d of this.drops) {
-      if (!d.sliding && R() < 0.0025 * (d.r / RES)) d.sliding = true;
-      if (d.sliding) {
-        d.vy = Math.min(d.vy + 120 * RES * dt, 70 * RES);
-        d.y += d.vy * dt;
-        d.x += (R() - 0.5) * 0.6;
-        if (R() < 0.35) d.trail.push({ x: d.x + (R() - 0.5) * 2, y: d.y - d.r, r: d.r * (0.25 + R() * 0.25), a: 1 });
-        if (d.y - d.r > ph) Object.assign(d, this.newDrop(false), { y: R() * ph * 0.6 });
-      }
-      // 물줄기 자국은 굴절 없이 작은 점으로만 (clip + drawImage 를 수백 번 하지 않게)
-      for (const t of d.trail) {
-        t.a -= dt * 0.25;
-        if (t.a <= 0) continue;
-        c.fillStyle = `rgba(220,230,245,${0.35 * t.a})`;
-        c.fillRect(t.x - t.r / 2, t.y - t.r / 2, t.r, t.r);
-      }
-      d.trail = d.trail.filter((t) => t.a > 0).slice(-12);
-      this.drawDrop(d.x, d.y, d.r, 1);
+    // 5. 창틀에 쌓인 눈 + 유리 모서리 성에
+    if (!this.frost) {
+      const f = document.createElement('canvas');
+      f.width = pw;
+      f.height = ph;
+      const g = f.getContext('2d')!;
+      const corner = (x: number, y: number) => {
+        const rg = g.createRadialGradient(x, y, 0, x, y, Math.min(pw, ph) * 0.45);
+        rg.addColorStop(0, 'rgba(235,242,250,0.38)');
+        rg.addColorStop(1, 'rgba(235,242,250,0)');
+        g.fillStyle = rg;
+        g.fillRect(0, 0, pw, ph);
+      };
+      corner(0, 0);
+      corner(pw, 0);
+      corner(0, ph);
+      corner(pw, ph);
+      // 아래쪽에 쌓인 눈: 울퉁불퉁한 띠
+      g.fillStyle = 'rgba(240,245,252,0.92)';
+      g.beginPath();
+      g.moveTo(0, ph);
+      for (let x = 0; x <= pw; x += 6) g.lineTo(x, ph - (5 + Math.sin(x * 0.09) * 2 + Math.sin(x * 0.031) * 3) * RES * 0.6);
+      g.lineTo(pw, ph);
+      g.fill();
+      this.frost = f;
     }
-    // 새로 맺히는 작은 물방울
-    if (R() < 0.2 && this.drops.length < 22) this.drops.push(this.newDrop(true));
+    c.drawImage(this.frost, 0, 0);
+    // 눈 오는 밤이라 유리에 흐르는 물방울은 없다
 
     // 6. 벽 평면 → 화면 평행사변형으로 투영
     const t = this.tex.context;
@@ -303,36 +281,6 @@ class RainWindow {
     this.tex.refresh();
   }
 
-  private drawDrop(x: number, y: number, r: number, alpha: number) {
-    if (alpha <= 0.02 || r < 0.6) return;
-    const c = this.pc;
-    c.save();
-    c.globalAlpha = alpha;
-    c.beginPath();
-    c.ellipse(x, y, r, r * 1.12, 0, 0, Math.PI * 2);
-    c.clip();
-    // 뒤집힌 선명한 풍경 (볼록렌즈 굴절)
-    const k = 3.2;
-    c.translate(x, y);
-    c.scale(1, -1);
-    c.drawImage(this.pano.sharp, this.ox + x - r * k, this.oy + y - r * k, r * 2 * k, r * 2 * k, -r, -r * 1.12, r * 2, r * 2.24);
-    c.restore();
-    c.save();
-    c.globalAlpha = alpha;
-    // 가장자리 어두운 테 + 하이라이트
-    const rim = this.pc.createRadialGradient(x, y, r * 0.55, x, y, r * 1.12);
-    rim.addColorStop(0, 'rgba(0,0,0,0)');
-    rim.addColorStop(1, 'rgba(5,8,16,0.55)');
-    c.fillStyle = rim;
-    c.beginPath();
-    c.ellipse(x, y, r, r * 1.12, 0, 0, Math.PI * 2);
-    c.fill();
-    c.fillStyle = 'rgba(255,255,255,0.55)';
-    c.beginPath();
-    c.arc(x - r * 0.35, y - r * 0.45, Math.max(0.6, r * 0.18), 0, Math.PI * 2);
-    c.fill();
-    c.restore();
-  }
 }
 
 /** 창 여러 개를 만들고 30fps로 갱신한다 */

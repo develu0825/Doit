@@ -204,7 +204,10 @@ export function renderPlaza(scene: Phaser.Scene, map: CafeMap): GlowLayer {
 
   // ── 트리 전구 반짝임 + 내리는 눈 (매 프레임) ──
   const tree = map.furniture.find((f) => f.kind === 'tree');
-  if (tree) twinkle(scene, tree);
+  if (tree) {
+    twinkle(scene, tree);
+    newYearCountdown(scene, tree);
+  }
   renderStreets(scene, map, glow);
   snowfall(scene, map);
   bakeStatic(scene, `floor${map.floor}`);
@@ -1013,4 +1016,87 @@ function renderStreets(scene: Phaser.Scene, map: CafeMap, glow: GlowLayer) {
   lamp(sx, D * 0.5);
   lamp(W * 0.5, sy);
   lamp(sx, sy);
+}
+
+/** 한국 시간 2027년 1월 1일 0시 */
+const NEW_YEAR = Date.UTC(2026, 11, 31, 15, 0, 0);
+
+/**
+ * 트리 위 전광판: 2027년까지 남은 시간을 1초마다. 새해가 되면 인사로 바뀌고 첫 10분 동안 불꽃놀이.
+ */
+function newYearCountdown(scene: Phaser.Scene, f: Furniture) {
+  const cx = f.col * U + (f.w * U) / 2;
+  const cy = f.row * U + (f.d * U) / 2;
+  const [x, y] = P(cx, cy, 215);
+  const label = scene.add
+    .text(x, y, '', {
+      fontFamily: 'Galmuri11, sans-serif',
+      fontSize: '13px',
+      color: '#ffe2a8',
+      align: 'center',
+      backgroundColor: '#1a120dd9',
+      padding: { x: 9, y: 5 },
+      stroke: '#3a1f10',
+      strokeThickness: 2,
+      resolution: 2,
+    })
+    .setOrigin(0.5, 1)
+    .setDepth(1e6 + 6);
+  const [gx, gy] = P(cx, cy, 200);
+  const halo = scene.add.graphics().setDepth(1e6 + 5).setBlendMode(Phaser.BlendModes.ADD);
+  halo.fillStyle(0xffc27a, 0.12).fillEllipse(gx, gy - 8, 190, 46);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const tick = () => {
+    const left = NEW_YEAR - Date.now();
+    if (left > 0) {
+      const s = Math.floor(left / 1000);
+      const d = Math.floor(s / 86400);
+      const hms = `${pad(Math.floor((s % 86400) / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
+      label.setText(`2027년까지\n${d > 0 ? `${d}일 ` : ''}${hms}`);
+    } else label.setText('2027년\n새해 복 많이 받으세요!');
+  };
+  tick();
+  scene.time.addEvent({ delay: 1000, loop: true, callback: tick });
+
+  // 새해 첫 10분: 트리 위로 불꽃놀이
+  const fx = scene.add.graphics().setDepth(1e6 + 4).setBlendMode(Phaser.BlendModes.ADD);
+  type Spark = { x: number; y: number; vx: number; vy: number; life: number; color: number };
+  let sparks: Spark[] = [];
+  let next = 0;
+  const colors = [0xffd27a, 0xff8a6a, 0x9fd8ff, 0xb8f08a, 0xff9fd0];
+  const step = (time: number, delta: number) => {
+    const since = Date.now() - NEW_YEAR;
+    if (since < 0 || since > 10 * 60_000) {
+      if (sparks.length) {
+        sparks = [];
+        fx.clear();
+      }
+      return;
+    }
+    const dt = Math.min(0.05, delta / 1000);
+    if (time > next) {
+      next = time + 500 + Math.random() * 900;
+      const bx = x + (Math.random() - 0.5) * 360;
+      const by = y - 40 - Math.random() * 120;
+      const color = colors[Math.floor(Math.random() * colors.length)]!;
+      for (let i = 0; i < 36; i++) {
+        const a = (i / 36) * Math.PI * 2;
+        const v = 60 + Math.random() * 50;
+        sparks.push({ x: bx, y: by, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, color });
+      }
+    }
+    fx.clear();
+    for (const sp of sparks) {
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.vy += 40 * dt;
+      sp.life -= dt * 0.7;
+      if (sp.life > 0) fx.fillStyle(sp.color, sp.life).fillRect(sp.x - 1.2, sp.y - 1.2, 2.4, 2.4);
+    }
+    sparks = sparks.filter((sp) => sp.life > 0);
+  };
+  scene.events.on(Phaser.Scenes.Events.UPDATE, step);
+  const off = () => scene.events.off(Phaser.Scenes.Events.UPDATE, step);
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
+  scene.events.once(Phaser.Scenes.Events.DESTROY, off);
 }
