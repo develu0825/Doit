@@ -91,7 +91,7 @@ function statusOf(p: Pick<PresenceState, 'state' | 'pose' | 'floor' | 'offlineAt
   if (p.state === 'studying') return { status: '작업 중', tone: 'work' };
   if (p.state === 'break') return { status: '쉬는 중', tone: 'rest' };
   const floor = p.floor ?? 1;
-  return { status: floor === 0 ? '광장에 있음' : floor === 2 ? '2층에 있음' : '카페에 있음', tone: 'here' };
+  return { status: floor === 0 ? '광장에 있음' : floor === 2 ? '2층에 있음' : floor === 3 ? '회의룸에 있음' : '카페에 있음', tone: 'here' };
 }
 
 const TONE: Record<Row['tone'], string> = {

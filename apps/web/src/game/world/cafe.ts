@@ -7,7 +7,7 @@ import type { Facing, Seat, WorldMap } from './types';
  */
 
 export interface Furniture {
-  kind: 'counter' | 'bar' | 'table' | 'round' | 'sofa' | 'armchair' | 'coffeeTable' | 'plant' | 'floorLamp' | 'shelf' | 'bookcase' | 'credenza' | 'daybed' | 'beanbag' | 'tree' | 'bench' | 'streetLamp';
+  kind: 'counter' | 'bar' | 'table' | 'round' | 'sofa' | 'armchair' | 'coffeeTable' | 'plant' | 'floorLamp' | 'shelf' | 'bookcase' | 'credenza' | 'daybed' | 'beanbag' | 'tree' | 'bench' | 'streetLamp' | 'meetingTable' | 'sideboard' | 'tallPlant';
   col: number;
   row: number;
   w: number;
@@ -15,15 +15,21 @@ export interface Furniture {
   facing?: Facing;
 }
 
-/** 0: 광장(모든 반 공동), 1: 반 카페, 2: 2층 라운지 */
-export type Floor = 0 | 1 | 2;
+/** 0: 광장(모든 반 공동), 1: 반 카페, 2: 2층 라운지, 3: 1층 옆 회의룸 */
+export type Floor = 0 | 1 | 2 | 3;
+
+/** 앉으면 작업이 시작되고 책상에 노트북이 놓이는 곳 (1층 카페, 회의룸) */
+export function isWorkFloor(floor: number): boolean {
+  return floor === 1 || floor === 3;
+}
 
 /**
  * 문: 이 벽 칸으로 걸어 들어가면 다른 곳으로 간다.
- * side 'col0' = 왼쪽 뒷벽(x=0, range 는 row), 'row0' = 오른쪽 뒷벽(y=0, range 는 col)
+ * side 'col0' = 왼쪽 뒷벽(x=0, range 는 row), 'row0' = 오른쪽 뒷벽(y=0, range 는 col),
+ * 'colEnd' = 오른쪽 앞 칸막이(x=cols, range 는 row)
  */
 export interface Portal {
-  side: 'col0' | 'row0';
+  side: 'col0' | 'row0' | 'colEnd';
   range: [number, number];
   to: Floor;
   /** 광장의 카페 문: 어느 반 카페인지 (그 반만 들어갈 수 있다) */
@@ -34,7 +40,7 @@ export interface Portal {
 
 export interface CafeMap extends WorldMap {
   floor: Floor;
-  kind: 'cafe' | 'lounge' | 'plaza';
+  kind: 'cafe' | 'lounge' | 'plaza' | 'meeting';
   portals: Portal[];
   furniture: Furniture[];
   rugs: { col: number; row: number; w: number; d: number; color: number; border: number }[];
@@ -45,7 +51,7 @@ export interface CafeMap extends WorldMap {
   barista: { col: number; row: number } | null;
   /** 앞쪽 칸막이에 난 계단 입구 (이 칸들에서 앞으로 걸어가면 다른 층) */
   stairsGate: { cols: [number, number]; to: Floor; up: boolean };
-  /** 1층 문 (왼쪽 벽, y 범위 타일 단위). 나가면 로그아웃 */
+  /** 왼쪽 벽에 그리는 문 (y 범위, 타일 단위) */
   door: [number, number] | null;
 }
 
@@ -60,6 +66,7 @@ export const ZONE_NAMES: Record<string, string> = {
   lsofa: '2층 소파',
   lbean: '2층 빈백',
   pbench: '광장 벤치',
+  meet: '회의 테이블',
 };
 
 function grid<T>(rows: number, cols: number, v: T): T[][] {
@@ -82,6 +89,9 @@ function builder(floor: Floor, cols: number, rows: number) {
   };
   return { blocked, furniture, seats, block, place, seat, heights: grid(rows, cols, 0) };
 }
+
+/** 1층 오른쪽 칸막이의 회의룸 문 (row 범위, 5·6번 칸) */
+export const MEETING_DOOR: [number, number] = [5.05, 6.95];
 
 /** 1층 카페 (18 × 14) */
 export function buildCafe(): CafeMap {
@@ -155,7 +165,11 @@ export function buildCafe(): CafeMap {
     barista: { col: 12.5, row: 0.5 },
     stairsGate: { cols: [6, 7], to: 2, up: true },
     door: [11.75, 13.15],
-    portals: [{ side: 'col0', range: [11.75, 13.15], to: 0, label: '광장으로' }],
+    portals: [
+      { side: 'col0', range: [11.75, 13.15], to: 0, label: '광장으로' },
+      // 오른쪽 앞 칸막이에 낸 문 (식물 (17,3) 아래, 2인석 오른쪽): 회의룸으로
+      { side: 'colEnd', range: MEETING_DOOR, to: 3, label: '회의룸' },
+    ],
     spawn: { col: 9, row: 11 },
   };
 }
@@ -295,6 +309,51 @@ export function buildPlaza(): CafeMap {
   };
 }
 
+/** 회의룸 (12 × 9): 긴 회의 테이블, 벽 스크린, 화이트보드, 펜던트 조명. 1층 카페 오른쪽 문으로 이어진다 */
+export function buildMeeting(): CafeMap {
+  const cols = 12;
+  const rows = 9;
+  const b = builder(3, cols, rows);
+
+  // 오른쪽 뒷벽: 스크린 아래 낮은 장(커피 포트), 화이트보드 옆 키 큰 화분
+  b.place({ kind: 'sideboard', col: 3, row: 0, w: 4, d: 1 });
+  b.place({ kind: 'tallPlant', col: 0, row: 0, w: 1, d: 1 });
+  b.place({ kind: 'tallPlant', col: 11, row: 0, w: 1, d: 1 });
+
+  // 긴 회의 테이블 (5 × 2) + 양쪽 의자 10개. 자리 앞 칸이 테이블이라 카페 큰 테이블과 똑같이 앉아서 작업한다
+  b.place({ kind: 'meetingTable', col: 3, row: 4, w: 5, d: 2 });
+  for (let c = 3; c < 8; c++) {
+    b.seat('meet', c, 3, 'pr');
+    b.seat('meet', c, 6, 'nr');
+  }
+
+  // 구석 화분
+  for (const [c, r] of [
+    [11, 8],
+    [0, 8],
+  ] as const) b.place({ kind: 'plant', col: c, row: r, w: 1, d: 1 });
+
+  return {
+    floor: 3,
+    kind: 'meeting',
+    cols,
+    rows,
+    blocked: b.blocked,
+    heights: b.heights,
+    seats: b.seats,
+    furniture: b.furniture,
+    rugs: [{ col: 2, row: 2, w: 7, d: 6, color: 0x5d6f86, border: 0x3e4c60 }],
+    deskLamps: [],
+    windows: [[1.4, 4.6]],
+    barista: null,
+    // 계단 없음 (맵 밖으로 두어 쓰이지 않게)
+    stairsGate: { cols: [-9, -8], to: 1, up: true },
+    door: [6.1, 7.5],
+    portals: [{ side: 'col0', range: [6.1, 7.5], to: 1, label: '카페로' }],
+    spawn: { col: 5.5, row: 7.5 },
+  };
+}
+
 export function buildFloor(floor: Floor): CafeMap {
-  return floor === 0 ? buildPlaza() : floor === 2 ? buildLounge() : buildCafe();
+  return floor === 0 ? buildPlaza() : floor === 2 ? buildLounge() : floor === 3 ? buildMeeting() : buildCafe();
 }

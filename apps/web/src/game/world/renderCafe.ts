@@ -42,6 +42,22 @@ const C = {
   screen: 0xcfe6ff,
 };
 
+/** 회의룸: 차분한 세이지 벽(문·창 쪽) + 짙은 남색 벽(스크린 쪽), 밝은 오크 마루 */
+const M = {
+  floor: 0xb99572,
+  wallL: 0xa7b89f,
+  wallR: 0x34425e,
+  walnut: 0x5e3f2c,
+  charcoal: 0x2a2d34,
+  fabric: 0x4a5a74,
+  glass: 0xbfe0ea,
+};
+
+/** 방마다 마루·벽 색 */
+function palette(map: CafeMap) {
+  return map.kind === 'meeting' ? { floor: M.floor, wallL: M.wallL, wallR: M.wallR } : { floor: C.floor, wallL: C.wallL, wallR: C.wallR };
+}
+
 const P = (x: number, y: number, z = 0): Pt => [x - y, (x + y) / 2 - z];
 const box = (out: Poly[], x: number, y: number, z: number, w: number, d: number, h: number, color: number, faces?: BoxFaces) =>
   out.push(...boxPolys(x, y, z, w, d, h, color, faces));
@@ -102,6 +118,7 @@ function renderShell(scene: Phaser.Scene, map: CafeMap, glow: GlowLayer) {
   const W = map.cols * U;
   const D = map.rows * U;
   const p: Poly[] = [];
+  const pal = palette(map);
 
   // 마루: 가로로 긴 널빤지. 방 밖(칸막이 너머)까지 깔아서 화면을 채우고, 바깥은 어둡게.
   // 내려가는 계단통이 있으면: 구멍 칸은 비우고, 구멍 오른쪽·앞쪽 바닥은 계단보다 나중에 그려서 계단을 가리게 한다.
@@ -138,7 +155,7 @@ function renderShell(scene: Phaser.Scene, map: CafeMap, glow: GlowLayer) {
         const y0 = r * U + half * (U / 2);
         // 2칸짜리 널빤지 느낌: 줄마다 이음새 위치를 엇갈리게
         const plank = Math.floor((c + (r * 2 + half) % 2) / 2);
-        const base = shade(C.floor, (hash(plank * 7 + half * 31, r) - 0.5) * 0.08 - (outside ? 0.16 : 0));
+        const base = shade(pal.floor, (hash(plank * 7 + half * 31, r) - 0.5) * 0.08 - (outside ? 0.16 : 0));
         const color = fade ? shade(base, -fade) : base;
         const seamStart = (c + (r * 2 + half) % 2) % 2 === 0;
         if (toPost) {
@@ -189,17 +206,17 @@ function renderShell(scene: Phaser.Scene, map: CafeMap, glow: GlowLayer) {
     p.push(q(WALL_H + 20, 400, shade(col, -0.04), shade(col, -0.42)));
     p.push(q(400, WALL_FULL, shade(col, -0.42), shade(col, -0.6)));
   };
-  wallQuads(C.wallL, 'L');
-  wallQuads(C.wallR, 'R');
+  wallQuads(pal.wallL, 'L');
+  wallQuads(pal.wallR, 'R');
   // 몰딩 (벽 중간 가로선)
-  p.push(onWallL(0, FD, WALL_H + 8, WALL_H + 14, shade(C.wallL, -0.18)));
-  p.push(onWallR(0, FW, WALL_H + 8, WALL_H + 14, shade(C.wallR, -0.18)));
+  p.push(onWallL(0, FD, WALL_H + 8, WALL_H + 14, shade(pal.wallL, -0.18)));
+  p.push(onWallR(0, FW, WALL_H + 8, WALL_H + 14, shade(pal.wallR, -0.18)));
   p.push(onWallL(0, FD, 0, 7, C.baseboard));
   p.push(onWallR(0, FW, 0, 7, shade(C.baseboard, -0.15)));
   // 벽 모서리 그늘 (두 벽이 만나는 곳)
   {
-    const k = shade(C.wallL, -0.2);
-    p.push({ color: k, pts: [P(0.3, 0, 0), P(0.3, 14, 0), P(0.3, 14, WALL_FULL), P(0.3, 0, WALL_FULL)], colors: [k, C.wallL, C.wallL, k], alpha: [0.9, 0, 0, 0.9] });
+    const k = shade(pal.wallL, -0.2);
+    p.push({ color: k, pts: [P(0.3, 0, 0), P(0.3, 14, 0), P(0.3, 14, WALL_FULL), P(0.3, 0, WALL_FULL)], colors: [k, pal.wallL, pal.wallL, k], alpha: [0.9, 0, 0, 0.9] });
   }
   // 벽과 바닥이 만나는 곳 그늘 (AO)
   {
@@ -244,8 +261,11 @@ function renderShell(scene: Phaser.Scene, map: CafeMap, glow: GlowLayer) {
       glow.fillStyle(0xffc27a, 0.18).fillEllipse(gx, gy - 20.0, 48.0, 80);
     }
   };
-  sconce(true, 6 * U);
-  sconce(true, 10.4 * U);
+  if (map.kind === 'meeting') sconce(true, 5.35 * U);
+  else {
+    sconce(true, 6 * U);
+    sconce(true, 10.4 * U);
+  }
 
   if (map.kind === 'cafe') {
     // 오른쪽 벽: 메뉴판
@@ -275,6 +295,8 @@ function renderShell(scene: Phaser.Scene, map: CafeMap, glow: GlowLayer) {
     }
     // 네온사인: 10,000개 문구가 20분마다 바뀐다
     createNeonSign(scene, 1.2 * U, 6.8 * U, 108, 136, -1e7 + 6);
+  } else if (map.kind === 'meeting') {
+    renderMeetingWalls(scene, p, glow);
   } else {
     // 라운지: 낮은 장 위 큰 그림 (따뜻한 추상화) + 책장 위 벽등
     const gx0 = 6.3 * U;
@@ -334,6 +356,9 @@ const SHADOW: Record<Furniture['kind'], [number, number]> = {
   tree: [0.3, 0],
   bench: [0.2, 2],
   streetLamp: [0.18, 9],
+  meetingTable: [0.24, 0],
+  sideboard: [0.26, 0],
+  tallPlant: [0.26, 7],
 };
 
 function renderFurniture(scene: Phaser.Scene, f: Furniture, glow: GlowLayer, z = 0) {
@@ -632,6 +657,101 @@ function renderFurniture(scene: Phaser.Scene, f: Furniture, glow: GlowLayer, z =
       add(scene, p, depthOf(f.col + 0.5, f.row + 0.5));
       break;
     }
+    case 'meetingTable':
+      // 회의 테이블: 두꺼운 월넛 상판 + 양 끝 패널 다리 + 가운데 배선 레일
+      sliced(scene, f, (p, c, r, e) => {
+        const x = c * U;
+        const y = r * U;
+        if (e.firstCol) box(p, x + 6, y + (e.firstRow ? 6 : 0), 0, 4, U - 6, 21, M.charcoal, { right: false });
+        if (e.lastCol) box(p, x + U - 10, y + (e.firstRow ? 6 : 0), 0, 4, U - 6, 21, M.charcoal);
+        box(p, x - (e.firstCol ? 3 : 0), y - (e.firstRow ? 3 : 0), 21, U + (e.firstCol ? 3 : 0) + (e.lastCol ? 3 : 0), U + (e.firstRow ? 3 : 0) + (e.lastRow ? 3 : 0), 5, M.walnut, { left: e.lastRow, right: e.lastCol });
+        // 가운데 배선 레일 (두 줄 이음새를 따라)
+        const T = 26;
+        const a = x + (e.firstCol ? 8 : 0);
+        const b = x + U - (e.lastCol ? 8 : 0);
+        if (e.firstRow) p.push({ color: 0x23252b, pts: [P(a, y + U - 2.5, T), P(b, y + U - 2.5, T), P(b, y + U, T), P(a, y + U, T)] });
+        if (e.lastRow) p.push({ color: 0x23252b, pts: [P(a, y, T), P(b, y, T), P(b, y + 2.5, T), P(a, y + 2.5, T)] });
+        // 가운데 칸: 회의용 스피커폰, 끝 칸: 물병과 컵
+        const k = c - f.col;
+        if (e.firstRow && k === Math.floor(f.w / 2)) {
+          box(p, x + 9, y + U - 9, T, 14, 7, 2, 0x1c1e23);
+          box(p, x + 13, y + U - 8, T + 2, 6, 5, 0.6, 0x7ad3a0);
+        }
+        if (e.lastRow && k === 0) {
+          for (const q of boxPolys(x + 5, y + 6, T, 5, 5, 13, M.glass)) p.push({ ...q, alpha: 0.45 });
+          box(p, x + 5.5, y + 6.5, T + 13, 4, 4, 2, 0x3a6f8f);
+        }
+        if (e.firstRow && k === f.w - 1) {
+          box(p, x + 18, y + 18, T, 6, 6, 7, 0xf1ece4);
+          box(p, x + 18, y + 18, T + 7, 6, 6, 0.4, 0x6b3f22);
+        }
+      });
+      break;
+    case 'sideboard':
+      // 하얀 수납장 + 월넛 상판: 커피 메이커, 머그, 노트, 작은 화분
+      sliced(scene, f, (p, c, _r, e) => {
+        const x = c * U;
+        const k = c - f.col;
+        if (e.firstCol) box(p, x + 3, 15, 0, 3, 3, 4, M.charcoal);
+        if (e.lastCol) box(p, x + U - 6, 15, 0, 3, 3, 4, M.charcoal);
+        box(p, x, 2, 4, U, 17, 26, 0xe9e4da, { right: e.lastCol });
+        if (!e.firstCol) p.push({ color: 0xc9c2b4, pts: [P(x, 19.2, 7), P(x + 0.8, 19.2, 7), P(x + 0.8, 19.2, 27), P(x, 19.2, 27)] });
+        box(p, x + U / 2 - 5, 19, 24, 10, 0.6, 1.5, 0x9a9ca2);
+        box(p, x, 1, 30, U, 19, 2.5, M.walnut, { right: e.lastCol });
+        const top = 32.5;
+        if (k === 0) {
+          // 커피 메이커 + 유리 포트
+          box(p, x + 16, 4, top, 12, 12, 24, M.charcoal);
+          box(p, x + 14, 4, top + 24, 14, 13, 3, 0x3a3d45);
+          box(p, x + 5, 6, top, 10, 10, 2, 0x1c1e23);
+          box(p, x + 6.5, 7.5, top + 2, 7, 7, 6, 0x5a3220);
+          for (const q of boxPolys(x + 6, 7, top + 2, 8, 8, 12, M.glass)) p.push({ ...q, colors: undefined, alpha: 0.35 });
+          box(p, x + 6, 7, top + 14, 8, 8, 1.5, M.charcoal);
+          box(p, x + 14, 9.5, top + 6, 2, 3, 6, M.charcoal);
+          box(p, x + 18, 16, top + 12, 3, 1, 3, 0xd8433a);
+        } else if (k === 1) {
+          // 머그 셋 + 쌓인 컵
+          const mugs = [0xf1ece4, 0x6f9a8a, 0xc8643f];
+          mugs.forEach((m, i) => {
+            box(p, x + 4 + i * 8, 8 + (i % 2) * 3, top, 6, 6, 7, m);
+            box(p, x + 10 + i * 8, 10 + (i % 2) * 3, top + 2, 1.5, 2, 3, m);
+          });
+          for (let i = 0; i < 3; i++) box(p, x + 26 - i * 0.3, 4, top + i * 2.4, 4, 4, 2.4, 0xf1ece4);
+        } else if (k === 2) {
+          // 노트 더미 + 펜꽂이
+          for (let i = 0; i < 3; i++) box(p, x + 4 + (i % 2), 5, top + i * 2.2, 15, 11, 2.2, [0x34425e, 0xe8dcc6, 0xc9a04a][i]!);
+          box(p, x + 22, 7, top, 6, 6, 9, 0x2a2d34);
+          box(p, x + 23, 8, top + 9, 1, 1, 5, 0xd8433a);
+          box(p, x + 25, 9, top + 9, 1, 1, 6, 0x5b8def);
+          box(p, x + 24, 10, top + 9, 1, 1, 4, 0x3f9a62);
+        } else {
+          // 작은 다육 화분
+          box(p, x + 9, 6, top, 12, 10, 8, 0xd9c6ad);
+          box(p, x + 10, 7, top + 8, 10, 8, 4, C.green);
+          box(p, x + 12, 9, top + 12, 5, 4, 3, C.greenDark);
+        }
+      });
+      break;
+    case 'tallPlant': {
+      // 키 큰 떡갈고무나무: 검은 화분 + 가는 줄기 + 층층이 큰 잎
+      const p: Poly[] = [];
+      const cx = f.col * U + U / 2;
+      const cy = f.row * U + U / 2;
+      box(p, cx - 9, cy - 9, 0, 18, 18, 20, 0x2f3238);
+      box(p, cx - 8, cy - 8, 20, 16, 16, 1, 0x4a3426);
+      box(p, cx - 1, cy - 1, 21, 2, 2, 70, 0x6b4a30);
+      const leaves: [number, number, number, number][] = [
+        [-11, -3, 40, 10],
+        [3, -9, 50, 11],
+        [-8, 4, 60, 10],
+        [2, 1, 70, 12],
+        [-10, -10, 78, 11],
+        [-3, -4, 90, 10],
+      ];
+      leaves.forEach(([dx, dy, z, sz], i) => box(p, cx + dx, cy + dy, z, sz, sz, sz * 0.55, i % 2 ? 0x4f8a4e : 0x3a7044));
+      add(scene, p, depthOf(f.col + 0.5, f.row + 0.5));
+      break;
+    }
     case 'floorLamp': {
       const p: Poly[] = [];
       const cx = f.col * U + U / 2;
@@ -656,6 +776,7 @@ function renderChair(scene: Phaser.Scene, s: Seat, map: CafeMap) {
   const x = s.col * U;
   const y = s.row * U;
   const stool = s.zone === 'window';
+  const meet = s.zone === 'meet';
   const z = lift;
   shadow(x + 8, y + 8, 16, 16, 0.18, 5);
   // 앉는 판·다리는 앉은 사람보다 뒤에, 등받이는 사람 앞쪽(nr/nc)일 때만 앞에 그린다
@@ -664,8 +785,8 @@ function renderChair(scene: Phaser.Scene, s: Seat, map: CafeMap) {
   const seatG = scene.add.graphics().setDepth(base - 5);
   const backG = stool ? null : scene.add.graphics().setDepth(base + (backInFront ? 40 : -4));
   const draw = (hl: boolean) => {
-    const leg = hl ? 0xc99a3a : stool ? C.dark : C.woodDark;
-    const top = hl ? 0xf6cf6a : stool ? 0xd9774f : C.wood;
+    const leg = hl ? 0xc99a3a : stool ? C.dark : meet ? M.charcoal : C.woodDark;
+    const top = hl ? 0xf6cf6a : stool ? 0xd9774f : meet ? M.fabric : C.wood;
     const seatZ = 12;
     const p: Poly[] = [];
     box(p, x + 13, y + 13, 0, 6, 6, seatZ, leg);
@@ -775,17 +896,27 @@ function renderOutsideFade(scene: Phaser.Scene, map: CafeMap) {
   ]);
 }
 
-/** 방 앞쪽 경계: 낮은 원목 하프월 + 황동 난간 + 화분 (넘어갈 수 없는 곳을 자연스럽게 표시) */
-function renderPartition(scene: Phaser.Scene, map: CafeMap) {
+/** 방 앞쪽 경계: 낮은 원목 하프월 + 황동 난간 + 화분 (넘어갈 수 없는 곳을 자연스럽게 표시). 회의룸은 유리 칸막이 */
+function renderPartition(scene: Phaser.Scene, map: CafeMap, glow: GlowLayer, floorGlow: GlowLayer) {
   const T = 8; // 두께
   const H = 26;
   const brass = 0xd9a95b;
+  const glassy = map.kind === 'meeting';
+  // 오른쪽 앞 칸막이에 난 문 칸 (그 칸은 칸막이를 비운다)
+  const doors = map.portals.filter((pt) => pt.side === 'colEnd');
+  const inDoor = (r: number) => doors.some((pt) => r + 1 > pt.range[0] && r < pt.range[1]);
   const piece = (c: number, r: number, alongX: boolean, last: boolean) => {
     const p: Poly[] = [];
     const x = alongX ? c * U : map.cols * U + 2;
     const y = alongX ? map.rows * U + 2 : r * U;
     const w = alongX ? U : T;
     const d = alongX ? T : U;
+    if (glassy) {
+      glassPiece(p, x, y, w, d, alongX, last);
+      shadow(x, y, w, d, 0.14, 6);
+      add(scene, p, depthOf(alongX ? c + 0.5 : map.cols + 0.3, alongX ? map.rows + 0.3 : r + 0.5));
+      return;
+    }
     box(p, x, y, 0, w, d, H, C.woodDark, { right: !alongX || last, left: alongX || last });
     box(p, x - 1, y - 1, H, w + 2, d + 2, 3, brass, { right: !alongX || last, left: alongX || last });
     shadow(x, y, w, d, 0.22, 8);
@@ -801,12 +932,84 @@ function renderPartition(scene: Phaser.Scene, map: CafeMap) {
   };
   const [g0, g1] = map.stairsGate.cols;
   for (let c = 0; c < map.cols; c++) if (c < g0 || c > g1) piece(c, 0, true, c === map.cols - 1 || c === g0 - 1);
-  for (let r = 0; r < map.rows; r++) piece(0, r, false, r === map.rows - 1);
+  for (let r = 0; r < map.rows; r++) if (!inDoor(r)) piece(0, r, false, r === map.rows - 1 || inDoor(r + 1));
+  for (const pt of doors) renderFrontDoor(scene, map, pt.range, glow, floorGlow);
   // 모서리 기둥
   const p: Poly[] = [];
-  box(p, map.cols * U, map.rows * U, 0, T + 2, T + 2, H + 6, C.woodDark);
-  box(p, map.cols * U - 1, map.rows * U - 1, H + 6, T + 4, T + 4, 3, brass);
+  if (glassy) box(p, map.cols * U, map.rows * U, 0, 6, 6, GLASS_H + 8.5, M.charcoal);
+  else {
+    box(p, map.cols * U, map.rows * U, 0, T + 2, T + 2, H + 6, C.woodDark);
+    box(p, map.cols * U - 1, map.rows * U - 1, H + 6, T + 4, T + 4, 3, brass);
+  }
   add(scene, p, depthOf(map.cols + 0.3, map.rows + 0.3));
+}
+
+const GLASS_H = 52;
+/** 회의룸 유리 칸막이 한 칸: 검은 받침 + 맑은 유리(가운데 반투명 띠) + 위 레일 + 칸마다 세로 프레임 */
+function glassPiece(p: Poly[], x: number, y: number, w: number, d: number, alongX: boolean, last: boolean) {
+  const t = 4;
+  const gx = alongX ? x : x + 1;
+  const gy = alongX ? y + 1 : y;
+  const gw = alongX ? w : t;
+  const gd = alongX ? t : d;
+  const faces = { right: !alongX || last, left: alongX || last };
+  box(p, gx, gy, 0, gw, gd, 6, M.charcoal, faces);
+  // 세로 프레임 (칸 시작 쪽)
+  box(p, gx, gy, 6, alongX ? 2 : gw, alongX ? gd : 2, GLASS_H, M.charcoal);
+  for (const q of boxPolys(gx, gy, 6, gw, gd, GLASS_H, M.glass, faces)) p.push({ ...q, colors: undefined, alpha: 0.16 });
+  // 반투명 시트 띠 (프라이버시 필름)
+  for (const q of boxPolys(gx, gy, 24, gw, gd, 8, 0xffffff, { ...faces, top: false })) p.push({ ...q, colors: undefined, alpha: 0.22 });
+  box(p, gx, gy, 6 + GLASS_H, gw, gd, 2.5, M.charcoal, faces);
+}
+
+/** 1층 오른쪽 칸막이에 낸 회의룸 문: 원목 문틀 + 문패 + 안에서 새어나오는 따뜻한 빛 + 문 앞 매트 */
+function renderFrontDoor(scene: Phaser.Scene, map: CafeMap, range: [number, number], glow: GlowLayer, floorGlow: GlowLayer) {
+  const W = map.cols * U;
+  const y0 = Math.floor(range[0]) * U;
+  const y1 = Math.ceil(range[1]) * U;
+  const T = 10;
+  const DH = 100;
+  const frame = 0x4a3122;
+  const L = 0xffd49a;
+  const dark = 0x2a1d14;
+  // 문 너머: 회의룸 마루가 불빛에 비친다 (어둠 레이어 위에 얹는다)
+  const beyond: Poly[] = [];
+  const bx0 = W + T;
+  const bx1 = W + T + 2.2 * U;
+  beyond.push({ color: M.floor, colors: [M.floor, M.floor, dark, dark], alpha: [1, 1, 0, 0], pts: [P(bx0, y0 + 3), P(bx0, y1 - 3), P(bx1, y1 + 10), P(bx1, y0 - 10)] });
+  for (let i = 1; i < 4; i++) {
+    const yy = y0 + ((y1 - y0) * i) / 4;
+    const k = shade(M.floor, -0.2);
+    const spread = (yy - (y0 + y1) / 2) * 0.15;
+    beyond.push({ color: k, colors: [k, k, dark, dark], alpha: [0.8, 0.8, 0, 0], pts: [P(bx0, yy - 0.6), P(bx0, yy + 0.6), P(bx1, yy + 0.6 + spread), P(bx1, yy - 0.6 + spread)] });
+  }
+  beyond.push({ color: L, colors: [L, L, L, L], alpha: [0.22, 0.22, 0, 0], pts: [P(bx0, y0 + 3), P(bx0, y1 - 3), P(bx1, y1 + 10), P(bx1, y0 - 10)] });
+  add(scene, beyond, -1e7 + 6.5);
+  // 문턱 + 안쪽 매트
+  const sill: Poly[] = [];
+  box(sill, W, y0, 0, T, y1 - y0, 1.5, 0x8a7a68, { right: true, left: false });
+  sill.push({ color: 0x3e5a58, pts: [P(W - 24, y0 + 8), P(W - 24, y1 - 8), P(W - 4, y1 - 8), P(W - 4, y0 + 8)] });
+  sill.push({ color: 0x4d6e6b, pts: [P(W - 21, y0 + 11), P(W - 21, y1 - 11), P(W - 7, y1 - 11), P(W - 7, y0 + 11)] });
+  add(scene, sill, -1e7 + 3);
+  // 방 안으로 새어 들어오는 빛 (바닥)
+  fillPolys(floorGlow.g, [{ color: L, colors: [L, L, L, L], alpha: [0.24, 0.24, 0, 0], pts: [P(W, y0), P(W, y1), P(W - 2.2 * U, y1 + 10), P(W - 2.2 * U, y0 - 10)] }]);
+  // 뒤 기둥 + 상인방 + 문패 (지나가는 사람보다 뒤)
+  const back: Poly[] = [];
+  box(back, W, y0 - 4, 0, T, 5, DH, frame);
+  box(back, W - 1, y0 - 4, DH, T + 2, y1 - y0 + 8, 8, frame);
+  box(back, W + 1, y0 + 12, DH + 8, T, y1 - y0 - 24, 14, dark, { left: false });
+  // 문패의 따뜻한 빛 줄
+  back.push({ color: L, pts: [P(W + T + 1.2, y0 + 18, DH + 13), P(W + T + 1.2, y1 - 18, DH + 13), P(W + T + 1.2, y1 - 18, DH + 15.5), P(W + T + 1.2, y0 + 18, DH + 15.5)] });
+  add(scene, back, depthOf(map.cols + 0.3, y0 / U + 0.1));
+  const [lx, ly] = P(W + T, (y0 + y1) / 2, DH + 15);
+  glow.fillStyle(0xffc27a, 0.22).fillEllipse(lx, ly, 60, 26);
+  // 앞 기둥 (문을 지나는 사람보다 앞)
+  const front: Poly[] = [];
+  box(front, W, y1 - 1, 0, T, 5, DH, frame);
+  add(scene, front, depthOf(map.cols + 0.3, y1 / U + 0.05));
+  // 문틀 안쪽에 고인 빛
+  const [gx, gy] = P(W + T / 2, (y0 + y1) / 2, DH - 30);
+  glow.fillStyle(0xffd59a, 0.1).fillEllipse(gx, gy, 54, 90);
 }
 
 /** 살아있는 느낌: 에스프레소 머신 김, 창가 먼지 */
@@ -830,6 +1033,24 @@ function renderAmbience(scene: Phaser.Scene, map: CafeMap) {
       tint: 0xfff4e6,
     })
     .setDepth(1e5);
+  // 회의룸: 커피 포트 위 김
+  if (map.kind === 'meeting') {
+    const pot = map.furniture.find((f) => f.kind === 'sideboard');
+    if (pot) {
+      const [px, py] = P(pot.col * U + 10, 11, 50);
+      scene.add
+        .particles(px, py, 'dot', {
+          lifespan: 1800,
+          speedY: { min: -11, max: -6 },
+          speedX: { min: -2, max: 2 },
+          scale: { start: 0.35, end: 1.1 },
+          alpha: { start: 0.18, end: 0 },
+          frequency: 380,
+          tint: 0xfff4e6,
+        })
+        .setDepth(1e5);
+    }
+  }
   // 창가 빛 속 먼지
   for (const [a, b] of map.windows) {
     const [x0, y0] = P(1.2 * U, a * U, 20);
@@ -934,6 +1155,130 @@ function renderDoor(p: Poly[], glow: GlowLayer, y0: number, y1: number) {
   ]);
   p.push({ color: 0x5a3c4a, pts: [P(4, y0 + 2), P(4, y1 - 2), P(22, y1 - 2), P(22, y0 + 2)] });
   p.push({ color: 0x6e4b5c, pts: [P(7, y0 + 5), P(7, y1 - 5), P(19, y1 - 5), P(19, y0 + 5)] });
+}
+
+/** 오른쪽 벽(y = yo 평면) 위 굵기 t 인 선분: 화이트보드 낙서·차트 선 */
+function wallLine(x0: number, z0: number, x1: number, z1: number, t: number, color: number, yo = 1): Poly {
+  const len = Math.hypot(x1 - x0, z1 - z0) || 1;
+  const nx = (-(z1 - z0) / len) * (t / 2);
+  const nz = ((x1 - x0) / len) * (t / 2);
+  return { color, pts: [P(x0 + nx, yo, z0 + nz), P(x1 + nx, yo, z1 + nz), P(x1 - nx, yo, z1 - nz), P(x0 - nx, yo, z0 - nz)] };
+}
+
+/** 회의룸 벽: 남색 벽의 큰 스크린(은은하게 빛나는 슬라이드) + 화이트보드(마커 낙서·포스트잇) + 시계 */
+function renderMeetingWalls(scene: Phaser.Scene, p: Poly[], glow: GlowLayer) {
+  // ── 스크린 (낮은 장 위) ──
+  const sx0 = 3.15 * U;
+  const sx1 = 6.85 * U;
+  const z0 = 62;
+  const z1 = 138;
+  p.push(onWallR(sx0 - 3, sx1 + 3, z0 - 3, z1 + 3, 0x111318, 0.4));
+  p.push({ color: 0xe9eff7, colors: [0xd9e3f0, 0xd9e3f0, 0xf6f8fc, 0xf6f8fc], pts: [P(sx0, 0.8, z0), P(sx1, 0.8, z0), P(sx1, 0.8, z1), P(sx0, 0.8, z1)] });
+  // 제목 + 부제 + 강조 막대
+  p.push(onWallR(sx0 + 8, sx0 + 14, 131, 133, 0xf2a65a, 1));
+  p.push(onWallR(sx0 + 8, sx0 + 62, 123, 128.5, 0x34425e, 1));
+  p.push(onWallR(sx0 + 8, sx0 + 42, 117, 119.2, 0x9aa6b8, 1));
+  // 막대 그래프
+  const ax = sx0 + 8;
+  p.push(onWallR(ax, ax + 58, 70, 71, 0x9aa6b8, 1));
+  [16, 24, 20, 31, 39].forEach((h, i) => {
+    const bx = ax + 3 + i * 11;
+    p.push(onWallR(bx, bx + 7, 71, 71 + h, i === 4 ? 0xf2a65a : i % 2 ? 0x7fa8f0 : 0x5b8def, 1.1));
+  });
+  // 오른쪽: 꺾은선 그래프 + 작은 카드 둘
+  const lx = sx0 + 74;
+  const pts: [number, number][] = [
+    [lx, 84],
+    [lx + 9, 90],
+    [lx + 18, 87],
+    [lx + 27, 98],
+    [lx + 36, 104],
+  ];
+  p.push(onWallR(lx - 2, lx + 40, 80, 81, 0xc3ccd9, 1));
+  for (let i = 0; i < pts.length - 1; i++) p.push(wallLine(pts[i]![0], pts[i]![1], pts[i + 1]![0], pts[i + 1]![1], 1.6, 0x3fae8a, 1.1));
+  for (const [x, z] of pts) p.push(onWallR(x - 1.5, x + 1.5, z - 1.5, z + 1.5, 0x2f8a6c, 1.2));
+  p.push(onWallR(lx - 2, lx + 17, 66, 75, 0xffffff, 1));
+  p.push(onWallR(lx - 2, lx + 17, 73, 75, 0x5b8def, 1.1));
+  p.push(onWallR(lx + 21, lx + 40, 66, 75, 0xffffff, 1));
+  p.push(onWallR(lx + 21, lx + 40, 73, 75, 0xf2a65a, 1.1));
+  // 페이지 점
+  for (let i = 0; i < 4; i++) p.push(onWallR(sx1 - 24 + i * 5, sx1 - 22 + i * 5, z0 + 4, z0 + 6, i === 1 ? 0x34425e : 0xb8c2d2, 1));
+  // 스크린 빛이 남색 벽에 번진다
+  const [gx, gy] = P((sx0 + sx1) / 2, 2, (z0 + z1) / 2);
+  glow.fillStyle(0xbcd6ff, 0.16).fillEllipse(gx, gy, (sx1 - sx0) * 1.5, 120);
+
+  // ── 화이트보드 ──
+  const wx0 = 8.15 * U;
+  const wx1 = 10.75 * U;
+  p.push(onWallR(wx0 - 3, wx1 + 3, 61, 133, 0xb9bec6, 0.4));
+  p.push(onWallR(wx0, wx1, 64, 130, 0xf6f7f4, 0.7));
+  p.push(...boxPolys(wx0, 0, 57, wx1 - wx0, 6, 2.5, 0xb9bec6));
+  [0xd8433a, 0x2f5fbf, 0x2f8a4a, 0x2a2d34].forEach((m, i) => p.push(...boxPolys(wx0 + 8 + i * 7, 1.5, 59.5, 5, 2, 1.6, m)));
+  p.push(...boxPolys(wx1 - 22, 1, 59.5, 12, 4, 3, 0x3a3d45));
+  // 파란 제목 낙서 (물결)
+  for (let i = 0; i < 6; i++) p.push(wallLine(wx0 + 8 + i * 6, 121 + (i % 2) * 2.5, wx0 + 14 + i * 6, 121 + ((i + 1) % 2) * 2.5, 1.3, 0x2f5fbf));
+  p.push(wallLine(wx0 + 8, 117, wx0 + 40, 117, 1, 0x2f5fbf));
+  // 빨간 상자 셋 + 화살표
+  const boxAt = (x: number, z: number) => {
+    p.push(wallLine(x, z, x + 14, z, 1.1, 0xd8433a));
+    p.push(wallLine(x, z + 9, x + 14, z + 9, 1.1, 0xd8433a));
+    p.push(wallLine(x, z, x, z + 9, 1.1, 0xd8433a));
+    p.push(wallLine(x + 14, z, x + 14, z + 9, 1.1, 0xd8433a));
+  };
+  boxAt(wx0 + 8, 96);
+  boxAt(wx0 + 34, 102);
+  boxAt(wx0 + 34, 82);
+  p.push(wallLine(wx0 + 22, 101, wx0 + 34, 106, 1, 0x2a2d34));
+  p.push(wallLine(wx0 + 22, 99, wx0 + 34, 87, 1, 0x2a2d34));
+  p.push(wallLine(wx0 + 34, 87, wx0 + 30, 88, 1, 0x2a2d34));
+  p.push(wallLine(wx0 + 34, 106, wx0 + 30, 106.5, 1, 0x2a2d34));
+  // 초록 체크 목록
+  for (let i = 0; i < 3; i++) {
+    const z = 88 - i * 8;
+    p.push(wallLine(wx0 + 8, z, wx0 + 10, z - 2, 1, 0x2f8a4a));
+    p.push(wallLine(wx0 + 10, z - 2, wx0 + 14, z + 2.5, 1, 0x2f8a4a));
+    p.push(wallLine(wx0 + 16, z, wx0 + 26 - i * 3, z, 0.9, 0x6a6f78));
+  }
+  // 포스트잇
+  const notes: [number, number, number][] = [
+    [wx1 - 26, 112, 0xffe27a],
+    [wx1 - 14, 108, 0xffa8c0],
+    [wx1 - 25, 96, 0xa8e6c8],
+    [wx1 - 13, 92, 0xffe27a],
+  ];
+  for (const [x, z, c] of notes) {
+    p.push(onWallR(x, x + 10, z, z + 10, c, 1.2));
+    p.push(onWallR(x + 2, x + 8, z + 6, z + 6.8, shade(c, -0.35), 1.3));
+    p.push(onWallR(x + 2, x + 6, z + 3.5, z + 4.3, shade(c, -0.35), 1.3));
+  }
+
+  // 시계 (스크린 왼쪽)
+  createWallClock(scene, 1.75 * U, 120);
+}
+
+/** 회의 테이블 위 긴 막대 펜던트 조명: 천장에서 내려온 줄 두 가닥 + 아래로 퍼지는 따뜻한 빛 */
+function renderPendant(scene: Phaser.Scene, map: CafeMap, glow: GlowLayer, floorGlow: GlowLayer) {
+  const f = map.furniture.find((k) => k.kind === 'meetingTable');
+  if (!f) return;
+  const x0 = (f.col + 0.4) * U;
+  const x1 = (f.col + f.w - 0.4) * U;
+  const y = (f.row + f.d / 2) * U;
+  const z = 98;
+  const p: Poly[] = [];
+  for (const cx of [x0 + 12, x1 - 12]) box(p, cx - 0.5, y - 0.5, z + 5, 1, 1, 260, 0x1a1b1f, { top: false });
+  box(p, x0, y - 4, z, x1 - x0, 8, 5, M.charcoal);
+  // 아래쪽 빛 띠
+  p.push({ color: 0xffe6b8, pts: [P(x0 + 2, y + 4.2, z), P(x1 - 2, y + 4.2, z), P(x1 - 2, y + 4.2, z + 1.6), P(x0 + 2, y + 4.2, z + 1.6)] });
+  add(scene, p, depthOf(f.col + f.w, f.row + f.d));
+  for (let i = 0; i < 4; i++) {
+    const [gx, gy] = P(x0 + ((x1 - x0) * (i + 0.5)) / 4, y, z - 2);
+    glow.fillStyle(0xffd59a, 0.16).fillEllipse(gx, gy, 46, 18);
+  }
+  const cx = (x0 + x1) / 2;
+  const [tx, ty] = P(cx, y, 26);
+  glow.fillStyle(0xffc27a, 0.1).fillEllipse(tx, ty, (x1 - x0) * 1.3, 70);
+  const [fx, fy] = P(cx, y, 0);
+  floorGlow.fillStyle(0xffb868, 0.14).fillEllipse(fx, fy, (x1 - x0) * 1.9, 170);
 }
 
 /** 벽시계: 실제 시각에 맞춰 바늘이 움직인다 (오른쪽 벽 y = 0 평면) */
@@ -1138,7 +1483,7 @@ export function renderCafe(scene: Phaser.Scene, map: CafeMap) {
   renderRugs(scene, map);
   renderWarmth(scene, map, glow, floorGlow);
   renderOutsideFade(scene, map);
-  renderPartition(scene, map);
+  renderPartition(scene, map, glow, floorGlow);
   renderAmbience(scene, map);
   for (const f of map.furniture) renderFurniture(scene, f, glow, map.heights[f.row]?.[f.col] ?? 0);
   for (const s of map.seats) {
@@ -1147,13 +1492,15 @@ export function renderCafe(scene: Phaser.Scene, map: CafeMap) {
   }
   lift = 0;
   for (const d of map.deskLamps) renderDeskLamp(scene, d, glow, floorGlow, map.kind === 'lounge');
+  if (map.kind === 'meeting') renderPendant(scene, map, glow, floorGlow);
   if (map.kind === 'lounge') {
     // 2층은 더 어둡게: 모든 것 위에 밤 그늘을 한 겹 (무드등 빛은 그 위에 더해진다)
     const W = (map.cols + 12) * U;
     const night = scene.add.graphics().setDepth(9e5);
     night.fillStyle(0x0a0604, 0.42).fillRect(-W, -2000, W * 2, 4000);
   }
-  renderStairs(scene, map);
+  // 회의룸엔 계단이 없다
+  if (map.stairsGate.cols[0] >= 0) renderStairs(scene, map);
   // 정적인 것들은 전부 텍스처로 구워서 매 프레임 비용을 없앤다
   lap('가구·소품');
   bakeStatic(scene, `floor${map.floor}`);

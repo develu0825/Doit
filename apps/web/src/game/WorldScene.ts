@@ -4,7 +4,7 @@ import { AvatarSprite, facingFromDelta } from './avatar/AvatarSprite';
 import { FACING_ANGLE, shownAct } from './avatar/model';
 import { CATS, CatSprite } from './CatSprite';
 import { findPath } from './path';
-import { buildFloor, type CafeMap, type Floor, type Portal } from './world/cafe';
+import { buildFloor, isWorkFloor, type CafeMap, type Floor, type Portal } from './world/cafe';
 import { useAuthStore } from '../stores/auth';
 import { cafeBounds, chairRegistry, renderCafe, seatItemPolys } from './world/renderCafe';
 import { FACING_DELTA, STEP_HEIGHT, type Seat } from './world/types';
@@ -15,6 +15,8 @@ import { bubbleFor, type PresenceState } from '../multiplayer/presence';
 
 const SPEED = 2.6; // 타일/초 (차분하게)
 const SEAT_REACH = 1.6;
+/** 직전에 있던 곳: 문으로 도착하면 그곳으로 이어진 문 앞에 선다 (1층엔 광장 문과 회의룸 문이 있다) */
+let cameFrom: Floor | null = null;
 
 
 type Tile = { col: number; row: number };
@@ -420,8 +422,10 @@ export class WorldScene extends Phaser.Scene {
     if (portal) {
       // 문 앞까지 걸어가서 들어간다
       const mid = Math.floor((portal.range[0] + portal.range[1]) / 2);
-      const at = portal.side === 'col0' ? { col: 0, row: mid } : { col: mid, row: 0 };
-      this.walkTo(at, null, portal.side === 'col0' ? { col: 0.5, row: (portal.range[0] + portal.range[1]) / 2 } : { col: (portal.range[0] + portal.range[1]) / 2, row: 0.5 });
+      const midF = (portal.range[0] + portal.range[1]) / 2;
+      const end = this.map.cols - 1;
+      const at = portal.side === 'col0' ? { col: 0, row: mid } : portal.side === 'colEnd' ? { col: end, row: mid } : { col: mid, row: 0 };
+      this.walkTo(at, null, portal.side === 'col0' ? { col: 0.5, row: midF } : portal.side === 'colEnd' ? { col: end + 0.5, row: midF } : { col: midF, row: 0.5 });
       this.pendingPortal = portal;
       this.exitPending = true;
       return;
@@ -577,7 +581,12 @@ export class WorldScene extends Phaser.Scene {
     const portal = this.portalAt(tile);
     if (portal) {
       const mid = (portal.range[0] + portal.range[1]) / 2;
-      const top = portal.side === 'col0' ? project(0.5 * UNIT, mid * UNIT, 96) : project(mid * UNIT, 0.5 * UNIT, 96);
+      const top =
+        portal.side === 'col0'
+          ? project(0.5 * UNIT, mid * UNIT, 96)
+          : portal.side === 'colEnd'
+            ? project(this.map.cols * UNIT, mid * UNIT, 124)
+            : project(mid * UNIT, 0.5 * UNIT, 96);
       this.hoverLabel.setText(portal.label).setPosition(top.x, top.y).setVisible(true);
       this.input.setDefaultCursor('pointer');
       this.hoverDoor = true;
@@ -748,9 +757,15 @@ export class WorldScene extends Phaser.Scene {
     // 문: 그 벽 쪽으로 밀거나, 눌러서 도착하면 들어간다
     if (this.time.now >= this.doorReadyAt)
       for (const pt of this.map.portals) {
-        const inZone = pt.side === 'col0' ? col < 0.9 && row > pt.range[0] && row < pt.range[1] : row < 0.9 && col > pt.range[0] && col < pt.range[1];
+        const inZone =
+          pt.side === 'col0'
+            ? col < 0.9 && row > pt.range[0] && row < pt.range[1]
+            : pt.side === 'colEnd'
+              ? col > this.map.cols - 0.9 && row > pt.range[0] && row < pt.range[1]
+              : row < 0.9 && col > pt.range[0] && col < pt.range[1];
         if (!inZone) continue;
-        const pushing = (sx || sy) && (pt.side === 'col0' ? sx + sy < 0 : sy - sx < 0);
+        // 그 문 쪽으로 미는 중 (col0: -col, colEnd: +col, row0: -row)
+        const pushing = (sx || sy) && (pt.side === 'col0' ? sx + sy < 0 : pt.side === 'colEnd' ? sx + sy > 0 : sy - sx < 0);
         if ((arrived && this.pendingPortal === pt) || pushing) {
           this.usePortal(pt);
           return;
@@ -764,6 +779,7 @@ export class WorldScene extends Phaser.Scene {
         this.exited = true;
         this.player.setPose('walk', Math.PI / 2);
         const to = this.map.stairsGate.to;
+        cameFrom = this.map.floor;
         this.cameras.main.fadeOut(500, 10, 6, 4);
         this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
           useGameStore.setState({ floor: to, arrivedVia: 'stairs', seatId: null, zone: null });
@@ -783,15 +799,19 @@ export class WorldScene extends Phaser.Scene {
     for (const pt of this.map.portals) {
       if (pt.side === 'col0' && t.col <= 0 && t.row + 1 > pt.range[0] && t.row < pt.range[1]) return pt;
       if (pt.side === 'row0' && t.row <= 0 && t.col + 1 > pt.range[0] && t.col < pt.range[1]) return pt;
+      if (pt.side === 'colEnd' && t.col >= this.map.cols - 1 && t.col <= this.map.cols && t.row + 1 > pt.range[0] && t.row < pt.range[1]) return pt;
     }
     return null;
   }
 
   /** 문으로 들어왔을 때 설 자리: 그 문 바로 앞, 문에서 멀어지는 쪽을 본다 */
   private doorArrival(): { col: number; row: number; angle: number } | null {
-    const mine = this.map.portals.find((p) => !p.cafe || p.cafe === this.myCafe()) ?? this.map.portals[0];
+    const ok = (p: Portal) => !p.cafe || p.cafe === this.myCafe();
+    // 방금 있던 곳으로 이어진 문이 있으면 그 문 앞 (1층: 회의룸에서 오면 오른쪽 문, 광장에서 오면 왼쪽 문)
+    const mine = this.map.portals.find((p) => p.to === cameFrom && ok(p)) ?? this.map.portals.find(ok) ?? this.map.portals[0];
     if (!mine) return null;
     const mid = (mine.range[0] + mine.range[1]) / 2;
+    if (mine.side === 'colEnd') return { col: this.map.cols - 1.3, row: mid, angle: Math.PI };
     return mine.side === 'col0' ? { col: 1.3, row: mid, angle: 0 } : { col: mid, row: 1.3, angle: Math.PI / 2 };
   }
 
@@ -816,7 +836,8 @@ export class WorldScene extends Phaser.Scene {
     this.exited = true;
     this.path = [];
     if (useGameStore.getState().locked) this.requestBreak();
-    useGameStore.setState({ traveling: to === 0 ? '광장' : to === 2 ? '2층 라운지' : '우리 반 카페' });
+    cameFrom = this.map.floor;
+    useGameStore.setState({ traveling: to === 0 ? '광장' : to === 2 ? '2층 라운지' : to === 3 ? '회의룸' : '우리 반 카페' });
     this.cameras.main.fadeOut(350, 10, 6, 4);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
       useGameStore.setState({ floor: to, arrivedVia: via, seatId: null, zone: null });
@@ -828,9 +849,9 @@ export class WorldScene extends Phaser.Scene {
   private syncSeatItems(meWorking: boolean) {
     const want = new Map<string, { working: boolean; desk: Desk }>();
     if (this.map.floor === 2) meWorking = false;
-    if (this.seat && this.map.floor === 1) want.set(this.seat.id, { working: meWorking, desk: useGameStore.getState().desk });
+    if (this.seat && isWorkFloor(this.map.floor)) want.set(this.seat.id, { working: meWorking, desk: useGameStore.getState().desk });
     for (const { state } of this.remotes.values()) {
-      if (this.map.floor !== 1) break; // 광장 벤치·2층에는 노트북을 놓지 않는다
+      if (!isWorkFloor(this.map.floor)) break; // 광장 벤치·2층에는 노트북을 놓지 않는다 (1층·회의룸만)
       if (state.pose !== 'sit' && state.pose !== 'work') continue; // 자는 사람(2층)은 소품 없음
       // 자리 id 대신 실제로 앉은 위치의 자리를 쓴다 (맵 버전이 다른 클라이언트가 있어도 소품이 엉뚱한 곳에 안 생기게)
       const c = Math.floor(state.col);
