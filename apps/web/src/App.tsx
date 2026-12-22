@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { normalizeAppearance, normalizeDesk } from '@doit/shared';
+import { isCafeId, normalizeAppearance, normalizeDesk } from '@doit/shared';
 import { PhaserGame } from './game/PhaserGame';
 import { isWorkFloor } from './game/world/cafe';
 import { useAuthBootstrap } from './hooks/useAuthBootstrap';
@@ -84,6 +84,8 @@ function useSyncGame() {
 }
 
 function MainScreen() {
+  // 시작 위치: 반이 정해져 있으면 우리 반 카페, 아니면 광장 (게임 씬이 만들어지기 전에 한 번만)
+  useState(() => useGameStore.setState({ floor: isCafeId(useAuthStore.getState().profile?.classId) ? 1 : 0 }));
   useStudySession();
   useSyncGame();
   const [charOpen, setCharOpen] = useState(false);

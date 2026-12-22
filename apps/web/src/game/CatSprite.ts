@@ -16,7 +16,8 @@ export interface CatDef {
 }
 
 export const CATS: CatDef[] = [
-  { id: 'cat-calico', kind: 'calico', name: '치즈', floor: 1, area: { c0: 11, r0: 2, c1: 16, r1: 4 } },
+  // 1층: 창가 바와 수조 진열장 사이 빈 바닥
+  { id: 'cat-calico', kind: 'calico', name: '치즈', floor: 1, area: { c0: 2, r0: 1, c1: 8, r1: 3 } },
   // 2층 둘은 같은 구역(긴 책상 앞 ~ 소파 앞)을 함께 쓴다
   { id: 'cat-ragdoll', kind: 'ragdoll', name: '구름', floor: 2, area: { c0: 1, r0: 7, c1: 15, r1: 8 } },
   { id: 'cat-tabby', kind: 'tabby', name: '고등어', floor: 2, area: { c0: 1, r0: 7, c1: 15, r1: 8 } },

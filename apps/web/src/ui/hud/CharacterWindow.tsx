@@ -47,7 +47,7 @@ export function CharacterWindow({ onClose }: { onClose: () => void }) {
           <button onClick={() => setFacing((f) => f + 1)} title="눌러서 돌려보기" className="rounded-xl bg-black/25 p-1 ring-1 ring-line">
             <AvatarCanvas appearance={tab === 'look' ? look : normalizeAppearance(profile.appearance)} equipped={profile.equipped} size={168} facing={FACINGS[facing % 4]} />
           </button>
-          <div className="mt-3 font-bold">{profile.name}</div>
+          <NameEditor name={profile.name} />
           <div className="text-xs text-accent-soft">Lv.{level}</div>
           <div className="mt-2 w-full">
             <Bar value={xpInLevel} max={xpNeeded} />
@@ -137,5 +137,67 @@ export function CharacterWindow({ onClose }: { onClose: () => void }) {
         </button>
       </div>
     </Modal>
+  );
+}
+
+/** 이름: 누르면 바로 고칠 수 있다 (Enter 저장, Esc 취소). 다른 사람과 같은 닉네임은 서버가 막는다 */
+function NameEditor({ name }: { name: string }) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(name);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = async () => {
+    const next = value.trim();
+    if (!next || next === name) {
+      setEditing(false);
+      setValue(name);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await call('createProfile', { name: next });
+      setEditing(false);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!editing)
+    return (
+      <button
+        onClick={() => {
+          setValue(name);
+          setEditing(true);
+        }}
+        title="눌러서 이름 바꾸기"
+        className="mt-3 rounded-[3px] px-1.5 font-bold outline-none hover:bg-white/[0.06]"
+      >
+        {name}
+      </button>
+    );
+  return (
+    <div className="mt-2.5 w-full">
+      <input
+        autoFocus
+        className="input py-1 text-center text-sm"
+        maxLength={12}
+        value={value}
+        disabled={busy}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') save();
+          if (e.key === 'Escape') {
+            setEditing(false);
+            setValue(name);
+            setError(null);
+          }
+          e.stopPropagation();
+        }}
+        onBlur={() => !busy && save()}
+      />
+      <p className={`mt-1 text-center text-[10px] ${error ? 'text-bad' : 'text-dim'}`}>{error ?? 'Enter 저장 · Esc 취소'}</p>
+    </div>
   );
 }
