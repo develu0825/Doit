@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { normalizeAppearance, normalizeDesk } from '@doit/shared';
 import { PhaserGame } from './game/PhaserGame';
+import { isWorkFloor } from './game/world/cafe';
 import { useAuthBootstrap } from './hooks/useAuthBootstrap';
 import { useMyBubble, usePauseOnLeave, usePresence } from './hooks/usePresence';
 import { useAutoPresence } from './hooks/useAutoPresence';
@@ -99,7 +100,7 @@ function MainScreen() {
   useEffect(() => {
     const check = () => {
       const sess = useStudyStore.getState().session;
-      if (useGameStore.getState().floor !== 1 && sess?.status === 'active' && !useStudyStore.getState().busy)
+      if (!isWorkFloor(useGameStore.getState().floor) && sess?.status === 'active' && !useStudyStore.getState().busy)
         studyAction(() => call('pauseSession', { sessionId: sess.id }), 'paused');
     };
     check();
@@ -153,8 +154,8 @@ function MainScreen() {
     };
     // 자리에 앉으면 작업 시작 (쉬는 중이면 재개)
     const onSeated = () => {
-      // 작업은 우리 반 카페 1층에서만. 2층 라운지(쉬는 곳)와 광장에서는 시작하지 않는다
-      if (useGameStore.getState().floor !== 1) return;
+      // 작업은 우리 반 카페 1층과 회의룸에서만. 2층 라운지(쉬는 곳)와 광장에서는 시작하지 않는다
+      if (!isWorkFloor(useGameStore.getState().floor)) return;
       const sess = useStudyStore.getState().session;
       if (useStudyStore.getState().busy) return;
       if (!sess) {

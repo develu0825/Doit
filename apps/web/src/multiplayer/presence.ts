@@ -18,7 +18,7 @@ export interface PresenceState {
   pose: Pose;
   seatId: string | null;
   /** 층 (0: 광장, 없으면 1층) */
-  floor?: 0 | 1 | 2;
+  floor?: 0 | 1 | 2 | 3;
   /** 이 사람의 반 (광장에서 "민수 · 1반" 처럼 보여 준다. 옛 클라이언트는 없음) */
   classId?: string;
   state: 'idle' | 'studying' | 'break';
