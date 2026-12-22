@@ -6,6 +6,7 @@ export { createProfile, allocateStat } from './profile';
 export { createClass, joinClass } from './classes';
 export { buyItem, equipItem } from './shop';
 export { pruneChat } from './chat';
+export { billingGuard } from './billing';
 export {
   startSession,
   heartbeat,

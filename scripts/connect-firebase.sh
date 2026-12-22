@@ -5,6 +5,16 @@
 set -euo pipefail
 PID="${1:?사용: scripts/connect-firebase.sh <projectId>}"
 cd "$(dirname "$0")/.."
+if ! [[ "$PID" =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]$ ]]; then
+  echo "'$PID' 은 프로젝트 ID 형식이 아니에요 (소문자·숫자·하이픈, 예: doit-1a2b3)."
+  echo "Firebase 콘솔 → 톱니바퀴 → 프로젝트 설정 → '프로젝트 ID' 를 넣어 주세요."
+  exit 1
+fi
+if [ ! -t 0 ]; then
+  echo "로그인은 직접 여는 터미널에서만 돼요. 터미널 앱에서 실행해 주세요:"
+  echo "  cd $(pwd) && scripts/connect-firebase.sh $PID"
+  exit 1
+fi
 TOK_DIR="$HOME/.config/doit"
 TOK="$TOK_DIR/firebase-token"
 mkdir -p "$TOK_DIR" && chmod 700 "$TOK_DIR"

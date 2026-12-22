@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 새 Firebase 프로젝트에 필요한 것들을 한 번에 만든다 (이미 있으면 건너뜀).
-# 웹 앱 등록, Firestore(서울), Realtime Database(싱가포르), 웹 설정 파일
+# 웹 앱 등록, Firestore(서울), Realtime Database(싱가포르), 웹 설정 파일, 비용 안전장치
 # 사용: scripts/setup-firebase.sh <projectId>
 set -uo pipefail
 PID="${1:?사용: scripts/setup-firebase.sh <projectId>}"
@@ -14,12 +14,11 @@ else
   echo "  이미 있음"
 fi
 
-echo "▸ Firestore (asia-northeast3, 서울)"
-fb firestore:databases:create "(default)" --location asia-northeast3 2>&1 | tail -2 || true
-
-echo "▸ Realtime Database (asia-southeast1, 싱가포르: 실시간 DB 의 가장 가까운 지역)"
-fb database:instances:create "${PID}-default-rtdb" --location asia-southeast1 2>&1 | tail -2 || true
+echo "▸ API 켜기, Firestore(서울), Realtime Database(싱가포르)"
+node scripts/firebase-resources.mjs "$PID" || exit 1
 
 echo "▸ 웹 설정 파일"
 node scripts/web-env.mjs "$PID" || exit 1
+echo "▸ 비용 안전장치 (1,000원 예산 알림 + 초과 시 결제 자동 차단)"
+echo "  첫 배포가 끝난 뒤에 실행: node scripts/cost-guard.mjs $PID"
 echo "끝. Authentication 에서 Google 로그인만 켜면 돼요 (DEPLOY.md 참고)."
