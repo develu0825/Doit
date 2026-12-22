@@ -7,7 +7,7 @@ import { gameEvents, useGameStore } from '../../stores/game';
 const PLACES: { floor: 0 | 1 | 2 | 3; label: string; desc: string }[] = [
   { floor: 0, label: '광장', desc: '모든 반이 같이 쓰는 곳' },
   { floor: 1, label: '우리 반 카페', desc: '앉으면 작업 시작' },
-  { floor: 3, label: '회의룸', desc: '카페 옆 방, 앉으면 작업 시작' },
+  { floor: 3, label: '회의룸', desc: '카페 옆 방, 앉으면 작업' },
   { floor: 2, label: '2층 라운지', desc: '쉬는 곳' },
 ];
 
