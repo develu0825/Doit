@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
-import { equippedItems, type Appearance, type Equipped, type ItemDef } from '@doit/shared';
+import { equippedItems, isActId, type ActId, type Appearance, type Equipped, type ItemDef } from '@doit/shared';
 import { UNIT, depthOf, fillPolys, project } from '../iso';
-import { AVATAR_HEIGHT, FACING_ANGLE, avatarPolys, quantizeAngle, type Facing, type Pose } from './model';
+import { ACT_FRAMES, AVATAR_HEIGHT, FACING_ANGLE, avatarPolys, quantizeAngle, shownAct, type Facing, type Pose } from './model';
 import type { Bubble } from '../../multiplayer/presence';
 import type { Poly } from '../voxel';
 
@@ -22,6 +22,8 @@ export class AvatarSprite extends Phaser.GameObjects.Container {
   /** 실제로 바라보는 각도 (16방향으로 끊음) */
   angle = FACING_ANGLE.pr;
   pose: Pose = 'stand';
+  /** 춤·기타 같은 동작. 자세가 맞을 때만 보인다 (서 있거나, 앉아서 되는 동작) */
+  act: ActId | null = null;
   private frame = 0;
   private frameTime = 0;
   private body_: Phaser.GameObjects.Graphics;
@@ -152,8 +154,29 @@ export class AvatarSprite extends Phaser.GameObjects.Container {
     this.redraw();
   }
 
+  /** 동작 시작/끝. 모르는 값(새 버전 클라이언트의 동작 등)은 무시한다 */
+  setAct(act: ActId | null | undefined) {
+    const a = isActId(act) ? act : null;
+    if (a === this.act) return;
+    this.act = a;
+    this.frame = 0;
+    this.frameTime = 0;
+    this.redraw();
+  }
+
   tick(delta: number) {
     this.stepZ(delta);
+    const act = shownAct(this.pose, this.act);
+    if (act) {
+      const { ms, n } = ACT_FRAMES[act];
+      this.frameTime += delta;
+      if (this.frameTime > ms) {
+        this.frameTime = 0;
+        this.frame = (this.frame + 1) % n;
+        this.redraw();
+      }
+      return;
+    }
     if (this.pose !== 'walk' && this.pose !== 'work') return;
     this.frameTime += delta;
     if (this.frameTime > (this.pose === 'work' ? 240 + Math.random() * 200 : 180)) {
@@ -164,7 +187,8 @@ export class AvatarSprite extends Phaser.GameObjects.Container {
   }
 
   private redraw() {
-    const key = `${this.pose}|${this.angle.toFixed(3)}|${this.frame}`;
+    const act = shownAct(this.pose, this.act);
+    const key = `${this.pose}|${act}|${this.angle.toFixed(3)}|${this.frame}`;
     if (key === this.drawnKey) return;
     this.drawnKey = key;
     this.body_.clear();
@@ -173,7 +197,7 @@ export class AvatarSprite extends Phaser.GameObjects.Container {
     const towardCam = Math.cos(this.angle) + Math.sin(this.angle);
     const split = this.pose === 'sleep' && towardCam > 0.5;
     const out: { upper?: Poly[] } = {};
-    fillPolys(this.body_, avatarPolys(this.appearance, this.angle, this.pose, this.frame, this.items, split ? out : undefined));
+    fillPolys(this.body_, avatarPolys(this.appearance, this.angle, this.pose, this.frame, this.items, split ? out : undefined, act));
     if (out.upper) fillPolys(this.upper, out.upper);
     this.upperBias = split ? 150 : 0;
     this.upper.setVisible(split && this.visible);

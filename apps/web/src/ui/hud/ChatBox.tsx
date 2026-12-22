@@ -25,7 +25,7 @@ const reducedMotion = () =>
  * 닫혀 있을 때는 방금 온 메시지만 잠깐 보였다가 사라진다.
  * 패널과 입력창은 항상 그려 두고 클래스만 바꿔서, 열고 닫을 때 부드럽게 넘어가게 한다.
  */
-export function ChatBox({ onBubble }: { onBubble: (text: string) => void }) {
+export function ChatBox({ onBubble, extra }: { onBubble: (text: string) => void; /** 채팅 버튼 옆에 붙는 버튼 (동작 등) */ extra?: React.ReactNode }) {
   const msgs = useChatStore((s) => s.msgs);
   const me = useAuthStore((s) => s.uid);
   const [open, setOpen] = useState(false);
@@ -123,13 +123,16 @@ export function ChatBox({ onBubble }: { onBubble: (text: string) => void }) {
 
       {/* 입력줄: 닫혀 있을 땐 작은 안내 버튼, 열리면 입력창이 같은 자리에서 떠오른다 */}
       <div className="grid">
-        <button
-          onClick={() => setOpen(true)}
-          tabIndex={open ? -1 : 0}
-          className={`chat-layer pointer-events-auto w-fit self-end rounded-md bg-[#21170f99] px-2.5 py-1 text-xs text-dim outline-none transition-colors [grid-area:1/1] hover:text-muted focus-visible:text-muted ${open ? 'chat-off' : ''}`}
-        >
-          Enter 채팅
-        </button>
+        <div className={`chat-layer flex w-fit items-center gap-1.5 self-end [grid-area:1/1] ${open ? 'chat-off' : ''}`}>
+          <button
+            onClick={() => setOpen(true)}
+            tabIndex={open ? -1 : 0}
+            className="pointer-events-auto rounded-md bg-[#21170f99] px-2.5 py-1 text-xs text-dim outline-none transition-colors hover:text-muted focus-visible:text-muted"
+          >
+            Enter 채팅
+          </button>
+          {extra}
+        </div>
         <form
           className={`chat-layer chat-input panel flex items-center gap-2 py-1 pr-2 pl-3.5 [grid-area:1/1] ${open ? 'pointer-events-auto' : 'chat-off'}`}
           onSubmit={async (e) => {

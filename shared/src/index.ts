@@ -5,3 +5,4 @@ export * from './api';
 export * from './avatar';
 export * from './items';
 export * from './unique';
+export * from './acts';

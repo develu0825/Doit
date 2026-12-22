@@ -18,6 +18,7 @@ import { ShopWindow } from './ui/hud/ShopWindow';
 import { TimerDock } from './ui/hud/TimerDock';
 import { StatsWindow } from './ui/hud/StatsWindow';
 import { ChatBox } from './ui/hud/ChatBox';
+import { ActPicker } from './ui/hud/ActPicker';
 import { SidePanel } from './ui/hud/SidePanel';
 import { PlayerPlate } from './ui/hud/PlayerPlate';
 import { LoginScreen } from './ui/screens/LoginScreen';
@@ -174,7 +175,7 @@ function MainScreen() {
           <SidePanel />
         </div>
         <div className="absolute bottom-[132px] left-3 z-10 sm:left-4 min-[1250px]:bottom-4">
-          <ChatBox onBubble={sendEmote} />
+          <ChatBox onBubble={sendEmote} extra={<ActPicker />} />
         </div>
         <div className="absolute inset-x-0 bottom-3 flex justify-center px-3 sm:bottom-4">
           <TimerDock onOpen={() => setStatsOpen(true)} />

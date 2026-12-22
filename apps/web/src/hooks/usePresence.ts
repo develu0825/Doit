@@ -75,6 +75,7 @@ export function usePresence(emote: PresenceState['emote']) {
         studySec: sess?.validSec ?? 0,
         studyAt: sess?.lastBeat.toMillis() ?? 0,
         emote: emoteRef.current,
+        act: g.act,
       };
     };
     const flush = () => {
@@ -157,6 +158,7 @@ function sleepSpot() {
     category: null,
     title: null,
     emote: null,
+    act: null,
     offlineAt: serverTimestamp(),
   };
 }

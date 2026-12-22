@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import Phaser from 'phaser';
-import { DEFAULT_APPEARANCE, type Appearance, type Equipped } from '@doit/shared';
+import { DEFAULT_APPEARANCE, type ActState, type Appearance, type Equipped } from '@doit/shared';
 import type { Facing, Pose } from '../game/avatar/model';
 import type { Bubble } from '../multiplayer/presence';
 
@@ -24,6 +24,8 @@ interface GameState {
   myBubble: Bubble | null;
   /** 채팅 입력 중이면 키보드 이동을 끈다 */
   typing: boolean;
+  /** 지금 하는 동작 (춤·기타 등). React 가 시작하고, 씬이 움직이거나 끝나면 지운다 */
+  act: ActState | null;
   /** 씬 → React */
   seatId: string | null;
   nearSeatId: string | null;
@@ -45,6 +47,7 @@ export const useGameStore = create<GameState>(() => ({
   locked: false,
   myBubble: null,
   typing: false,
+  act: null,
   seatId: null,
   nearSeatId: null,
   zone: null,
