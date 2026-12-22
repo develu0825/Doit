@@ -20,12 +20,11 @@ shared/       클라이언트와 서버가 같이 쓰는 타입/게임 공식
 ```
 
 ## 개발 환경
-필요: Node 22+, Java 21+ (Firebase 에뮬레이터용)
+필요: Node 22+, Java 21+ (`brew install openjdk@21`, PATH 설정 안 해도 스크립트가 찾아요)
 
 ```bash
 npm install
-npm run emulators   # 터미널 1: Firebase 에뮬레이터 (UI: http://localhost:4000)
-npm run dev         # 터미널 2: 웹 (http://localhost:5173)
+npm start           # 에뮬레이터 + 웹 한 번에 → http://localhost:5173 (에뮬레이터 UI: :4000)
 npm test            # 게임 공식 단위 테스트
 npm run test:smoke  # 에뮬레이터 위에서 M1 전체 흐름 통합 테스트
 ```
