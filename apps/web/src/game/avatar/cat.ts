@@ -80,7 +80,7 @@ const COATS: Record<CatKind, Coat> = {
 
 /**
  * 고양이 복셀. 로컬 (f: 앞, s: 옆, z: 위). 사람(56)보다 훨씬 작게 (키 ~19).
- * walk 는 frame 으로 다리를 번갈아 내민다.
+ * walk 는 frame 으로 다리를 번갈아 내민다. sit 은 홀수 frame 에서 고개를 숙인다 (핥기).
  */
 export function catPolys(kind: CatKind, angle: number, pose: CatPose, frame = 0): Poly[] {
   const c = COATS[kind];
@@ -125,7 +125,9 @@ export function catPolys(kind: CatKind, angle: number, pose: CatPose, frame = 0)
     back(-4, 8, 0.6);
     add(2, -3, 0, 2.5, 2.2, 7, c.legs); // 앞발
     add(2, 0.8, 0, 2.5, 2.2, 7, c.legs);
-    head(-1, 12);
+    // frame 이 홀수면 고개를 살짝 숙인다 (츄르 핥기)
+    const dip = frame % 2 ? 1.4 : 0;
+    head(-1 + dip * 0.5, 12 - dip);
     // 꼬리: 옆으로 감아 앞발 쪽으로
     add(-6, 4.5, 0, 8, 2, 2, c.tail);
     add(1, 3, 0, 2.5, 2, 2, c.tail);

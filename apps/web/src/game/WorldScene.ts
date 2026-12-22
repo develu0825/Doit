@@ -3,6 +3,7 @@ import { UNIT, depthOf, fillPolys, screenToTile, project } from './iso';
 import { AvatarSprite, facingFromDelta } from './avatar/AvatarSprite';
 import { FACING_ANGLE, shownAct } from './avatar/model';
 import { CATS, CatSprite } from './CatSprite';
+import { setupInteractions } from './Interactions';
 import { findPath } from './path';
 import { buildFloor, type CafeMap, type Floor, type Portal } from './world/cafe';
 import { useAuthStore } from '../stores/auth';
@@ -78,6 +79,7 @@ export class WorldScene extends Phaser.Scene {
     this.barista = null;
     // 이 층의 고양이
     this.cats = CATS.filter((c) => c.floor === this.map.floor).map((c) => new CatSprite(this, c, this.map, () => this.sleepingPeople()));
+    setupInteractions(this, this.map, this.cats, () => this.player); // 고양이 쓰다듬기·츄르, 어항 물고기·밥 주기
     if (this.map.barista) {
       this.barista = new AvatarSprite(this, normalizeAppearance({ skin: 1, hair: 0, hairStyle: 'bob', top: 3, bottom: 1, shoes: 1 }), '바리스타');
       this.barista.setTilePos(this.map.barista.col, this.map.barista.row);

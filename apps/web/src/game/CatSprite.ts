@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { UNIT, depthOf, fillPolys, project } from './iso';
+import { UNIT, boxPolys, depthOf, fillPolys, project } from './iso';
 import { quantizeAngle } from './avatar/model';
 import { catPolys, type CatKind, type CatPose } from './avatar/cat';
 import { findPath } from './path';
@@ -38,6 +38,17 @@ const hash = (a: number, b: number) => {
 const idSeed = (id: string) => [...id].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) % 1000;
 
 type Pt = { col: number; row: number };
+
+/** 쓰다듬기 / 츄르: 이 동안은 돌아다니지 않고 반응한다 */
+export type CatReaction = 'pet' | 'treat';
+const REACT_MS: Record<CatReaction, number> = { pet: 4000, treat: 3200 };
+/** 츄르는 한 마리당 이 간격으로만 */
+export const TREAT_COOLDOWN_MS = 10_000;
+const HEART_LIFE = 1400;
+
+/** 작은 픽셀 하트 (5×5) */
+const HEART = ['.x.x.', 'xxxxx', 'xxxxx', '.xxx.', '..x..'];
+
 /** 지금 이 층에서 자고 있는 사람들 (씬이 넘겨준다) */
 export type SleepersFn = () => (Pt & { id: string })[];
 
@@ -60,12 +71,22 @@ export class CatSprite extends Phaser.GameObjects.Container {
   private restPose: CatPose = 'sit';
   private restAngle = Math.PI / 4;
   private heading = 0;
+  /** 지금 하고 있는 반응 (쓰다듬기·츄르) */
+  private reaction: { kind: CatReaction; start: number; until: number; face: Pt; sleeping: boolean } | null = null;
+  private hearts: { born: number; x: number; drift: number }[] = [];
+  private nextHeartAt = 0;
+  private fx: Phaser.GameObjects.Graphics;
+  private stick: Phaser.GameObjects.Graphics;
+  private stickKey = '';
+  private talk: Phaser.GameObjects.Text;
+  /** 이 시각 전에는 츄르를 또 줄 수 없다 (Date.now 기준) */
+  treatReadyAt = 0;
   col = 0;
   row = 0;
 
   constructor(
     scene: Phaser.Scene,
-    private def: CatDef,
+    readonly def: CatDef,
     private map: CafeMap,
     private sleepers: SleepersFn,
   ) {
@@ -83,12 +104,20 @@ export class CatSprite extends Phaser.GameObjects.Container {
       .text(0, -40, def.name, { fontFamily: 'Galmuri11, sans-serif', fontSize: '10px', color: '#f6ead8', stroke: '#1a120d', strokeThickness: 3, resolution: 2 })
       .setOrigin(0.5)
       .setVisible(false);
-    this.add([shadow, this.body_, this.label]);
+    // 츄르 막대(몸과 같은 비율), 하트·말풍선
+    this.stick = scene.add.graphics().setScale(1.4);
+    this.fx = scene.add.graphics();
+    this.talk = scene.add
+      .text(12, -30, '', { fontFamily: 'Galmuri11, sans-serif', fontSize: '10px', color: '#f6ead8', backgroundColor: '#21170f', padding: { x: 4, y: 2 }, resolution: 2 })
+      .setOrigin(0, 1)
+      .setVisible(false);
+    this.add([shadow, this.stick, this.body_, this.fx, this.talk, this.label]);
     scene.add.existing(this);
     // 마우스를 올리면 이름
     this.setSize(30, 30).setInteractive(new Phaser.Geom.Rectangle(-15, -28, 30, 30), Phaser.Geom.Rectangle.Contains);
     this.on('pointerover', () => this.label.setVisible(true));
     this.on('pointerout', () => this.label.setVisible(false));
+    if (this.input) this.input.cursor = 'pointer';
     // 처음엔 이번 구간 목적지에 이미 와 있는 것으로 시작한다
     const now = Date.now();
     const start = this.spot(Math.floor(now / SEG_MS));
@@ -140,19 +169,51 @@ export class CatSprite extends Phaser.GameObjects.Container {
     return { to: p, lookAt: null };
   }
 
+  /** 2층 짝 중 지금 자는 차례인가 */
+  isSleeping(now: number) {
+    return PAIR.includes(this.def.id) && CatSprite.sleeperAt(now) === this.def.id;
+  }
+
+  /**
+   * 쓰다듬기 / 츄르 주기. toward 는 바라볼 곳(보통 플레이어 위치).
+   * 자는 고양이는 쓰다듬어도 식빵 자세 그대로 하트만 나오고, 츄르는 일어나 앉아 먹은 뒤 다시 잔다.
+   */
+  react(kind: CatReaction, toward: Pt | null, now: number) {
+    const face = toward ?? { col: this.col + 1, row: this.row + 1 }; // 없으면 카메라 쪽
+    this.reaction = { kind, start: now, until: now + REACT_MS[kind], face, sleeping: this.isSleeping(now) };
+    if (kind === 'treat') this.treatReadyAt = now + TREAT_COOLDOWN_MS;
+    this.nextHeartAt = now;
+    this.talk.setText(kind === 'pet' ? '골골' : '할짝할짝').setVisible(true);
+  }
+
   update(now: number) {
     if (!this.spots.length) return;
     const dt = this.lastNow ? Math.min(0.1, (now - this.lastNow) / 1000) : 0;
     this.lastNow = now;
+    this.drawFx(now);
+
+    if (this.reaction) {
+      const r = this.reaction;
+      if (now < r.until) {
+        this.updateReaction(r, now);
+        return;
+      }
+      // 끝: 츄르를 다 먹었으면 하트 한 무더기
+      this.reaction = null;
+      this.talk.setVisible(false);
+      this.stick.clear();
+      this.stickKey = '';
+      if (r.kind === 'treat') for (let i = 0; i < 3; i++) this.addHeart(now + i * 90);
+    }
 
     // 2층 짝 중 자는 차례: 정해진 자리에서 내내 식빵 자세로 잔다
-    if (PAIR.includes(this.def.id) && CatSprite.sleeperAt(now) === this.def.id) {
+    if (this.isSleeping(now)) {
       const bed = this.bedAt(now);
       this.col = bed.col;
       this.row = bed.row;
       this.path = [];
       this.seg = -1;
-      this.draw('loaf', hash(this.seed + 21, Math.floor(now / ROLE_MS)) * Math.PI * 2, 0);
+      this.draw('loaf', this.sleepAngle(now), 0);
       return;
     }
 
@@ -195,6 +256,78 @@ export class CatSprite extends Phaser.GameObjects.Container {
     // 도착: 자는 사람 옆이면 그쪽을 보고 앉는다
     const angle = this.lookAt ? Math.atan2(this.lookAt.row - this.row, this.lookAt.col - this.col) : this.restAngle;
     this.draw(this.lookAt ? 'sit' : this.restPose, angle, 0);
+  }
+
+  private updateReaction(r: NonNullable<CatSprite['reaction']>, now: number) {
+    const toward = Math.atan2(r.face.row - this.row, r.face.col - this.col);
+    const t = now - r.start;
+    if (r.kind === 'pet') {
+      if (now >= this.nextHeartAt) {
+        this.addHeart(now);
+        this.nextHeartAt = now + 650;
+      }
+      if (r.sleeping) this.draw('loaf', this.sleepAngle(now), 0);
+      else this.draw('sit', toward, 0);
+      return;
+    }
+    // 츄르: 앞에 막대가 나오고, 잠깐 냄새 맡은 뒤 고개를 까딱이며 핥는다
+    if (t > 600 && now >= this.nextHeartAt) {
+      this.addHeart(now);
+      this.nextHeartAt = now + 900;
+    }
+    this.drawStick(toward);
+    this.draw('sit', toward, t > 350 ? Math.floor(t / 200) % 2 : 0);
+  }
+
+  private sleepAngle(now: number) {
+    return hash(this.seed + 21, Math.floor(now / ROLE_MS)) * Math.PI * 2;
+  }
+
+  private addHeart(born: number) {
+    this.hearts.push({ born, x: (Math.random() - 0.5) * 12, drift: Math.random() * Math.PI * 2 });
+  }
+
+  /** 떠오르는 하트들 (컨테이너 기준 화면 좌표) */
+  private drawFx(now: number) {
+    if (!this.hearts.length) return;
+    this.hearts = this.hearts.filter((h) => now - h.born < HEART_LIFE);
+    const g = this.fx.clear();
+    const px = 1.5;
+    for (const h of this.hearts) {
+      const age = now - h.born;
+      if (age < 0) continue;
+      const k = age / HEART_LIFE;
+      const a = 1 - k * k;
+      const x = h.x + Math.sin(h.drift + k * 5) * 2.5 - 2.5 * px;
+      const y = -24 - k * 30 - 2.5 * px;
+      // 테두리 먼저, 위에 분홍 칸
+      HEART.forEach((line, j) => {
+        for (let i = 0; i < 5; i++) if (line[i] === 'x') g.fillStyle(0x6a1f33, a).fillRect(x + i * px - 0.7, y + j * px - 0.7, px + 1.4, px + 1.4);
+      });
+      HEART.forEach((line, j) => {
+        for (let i = 0; i < 5; i++) if (line[i] === 'x') g.fillStyle(i === 1 && j === 1 ? 0xffc2d0 : 0xff6f8e, a).fillRect(x + i * px, y + j * px, px, px);
+      });
+    }
+  }
+
+  /** 고양이 코앞에 세운 츄르 막대 (흰 봉지 + 주황 띠 + 짜낸 간식) */
+  private drawStick(angle: number) {
+    const q = quantizeAngle(angle);
+    const key = q.toFixed(2);
+    if (key === this.stickKey) return;
+    this.stickKey = key;
+    const dx = Math.cos(q) * 9.5;
+    const dy = Math.sin(q) * 9.5;
+    const g = this.stick.clear();
+    fillPolys(g, [
+      ...boxPolys(dx - 1.2, dy - 1.2, 5, 2.4, 2.4, 7, 0xf4efe6),
+      ...boxPolys(dx - 1.25, dy - 1.25, 8, 2.5, 2.5, 1.6, 0xe8743a),
+      ...boxPolys(dx - 1.2, dy - 1.2, 12, 2.4, 2.4, 1.6, 0xe8743a),
+      ...boxPolys(dx - 0.8, dy - 0.8, 13.6, 1.6, 1.6, 1.2, 0xd9a46a),
+    ]);
+    // 고양이보다 카메라 쪽이면 몸 앞에, 아니면 뒤에
+    if (Math.cos(q) + Math.sin(q) > 0) this.moveAbove(this.stick, this.body_);
+    else this.moveBelow(this.stick, this.body_);
   }
 
   private draw(pose: CatPose, angle: number, frame: number) {
