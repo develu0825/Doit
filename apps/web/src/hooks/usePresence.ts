@@ -181,15 +181,15 @@ export function useMyBubble(emote: PresenceState['emote']) {
     const tick = () => {
       const sess = useStudyStore.getState().session;
       const g = useGameStore.getState();
-      // 내 작업 시간은 화면 아래 타이머에 보이니, 내 머리 위에는 리액션·잠만 띄운다
+      // 친구들 머리 위와 똑같이 내 작업 시간도 보여 준다
       const text = bubbleFor(
         {
           pose: g.seatId && g.floor === 2 ? 'sleep' : undefined,
-          state: 'idle',
-          category: null,
-          title: null,
-          studySec: 0,
-          studyAt: 0,
+          state: !sess ? 'idle' : sess.status === 'active' ? 'studying' : 'break',
+          category: sess?.category ?? null,
+          title: sess?.title ?? null,
+          studySec: sess?.validSec ?? 0,
+          studyAt: sess?.lastBeat.toMillis() ?? 0,
           emote,
         },
         Date.now(),
@@ -202,9 +202,12 @@ export function useMyBubble(emote: PresenceState['emote']) {
     const off = useGameStore.subscribe((s, prev) => {
       if (s.seatId !== prev.seatId || s.floor !== prev.floor) tick();
     });
+    // 작업을 시작·멈추면 1초 기다리지 않고 바로 바꾼다
+    const offStudy = useStudyStore.subscribe((s, prev) => s.session?.status !== prev.session?.status && tick());
     return () => {
       clearInterval(t);
       off();
+      offStudy();
     };
   }, [emote]);
 }

@@ -2,9 +2,11 @@ import Phaser from 'phaser';
 import { UNIT, depthOf, fillPolys, project } from './iso';
 import { quantizeAngle } from './avatar/model';
 import { catPolys, type CatKind, type CatPose } from './avatar/cat';
+import { findPath } from './path';
 import type { CafeMap } from './world/cafe';
+import { STEP_HEIGHT } from './world/types';
 
-/** 고양이가 돌아다니는 범위 (층별). 자리·막힌 칸은 빼고 고른다 */
+/** 고양이가 평소에 돌아다니는 범위 (층별). 자리·막힌 칸은 빼고 고른다 */
 export interface CatDef {
   id: string;
   kind: CatKind;
@@ -15,13 +17,19 @@ export interface CatDef {
 
 export const CATS: CatDef[] = [
   { id: 'cat-calico', kind: 'calico', name: '치즈', floor: 1, area: { c0: 11, r0: 2, c1: 16, r1: 4 } },
-  { id: 'cat-ragdoll', kind: 'ragdoll', name: '구름', floor: 2, area: { c0: 9, r0: 7, c1: 15, r1: 8 } },
-  { id: 'cat-tabby', kind: 'tabby', name: '고등어', floor: 2, area: { c0: 1, r0: 8, c1: 5, r1: 10 } },
+  // 2층 둘은 같은 구역(긴 책상 앞 ~ 소파 앞)을 함께 쓴다
+  { id: 'cat-ragdoll', kind: 'ragdoll', name: '구름', floor: 2, area: { c0: 1, r0: 7, c1: 15, r1: 8 } },
+  { id: 'cat-tabby', kind: 'tabby', name: '고등어', floor: 2, area: { c0: 1, r0: 7, c1: 15, r1: 8 } },
 ];
 
-/** 한 구간 길이: 이 사이에 한 번 걸어가고 나머지는 앉거나 존다 */
+/** 2층 짝: 한 마리는 꼭 자고 한 마리는 꼭 깨어 있다. 이 시간마다 누가 잘지 다시 정한다 (모두 같은 시각 기준) */
+const PAIR = ['cat-ragdoll', 'cat-tabby'];
+const ROLE_MS = 20 * 60_000;
+/** 한 구간: 이 사이에 한 번 어딘가로 걸어가고 나머지는 앉아 있는다 */
 const SEG_MS = 24_000;
 const SPEED = 1.1; // 칸/초 (사람보다 느릿느릿)
+/** 깨어 있는 애가 한 구간에 자는 사람 옆으로 갈 확률 */
+const VISIT_P = 0.4;
 
 const hash = (a: number, b: number) => {
   const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
@@ -29,23 +37,37 @@ const hash = (a: number, b: number) => {
 };
 const idSeed = (id: string) => [...id].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) % 1000;
 
+type Pt = { col: number; row: number };
+/** 지금 이 층에서 자고 있는 사람들 (씬이 넘겨준다) */
+export type SleepersFn = () => (Pt & { id: string })[];
+
 /**
- * 카페 고양이. 위치는 시각으로만 정해져서(서버 없이) 모든 사람 화면에서 같은 곳에 있다.
- * 구간마다 범위 안 빈칸 하나를 골라 걸어가고, 도착하면 앉거나 식빵 자세로 존다.
+ * 카페 고양이. 구간(24초)마다 목적지를 하나 골라 길찾기로 걸어가고, 도착하면 앉는다.
+ * - 2층 짝: 한 마리는 정해진 자리에서 내내 자고(식빵 자세), 다른 한 마리는 놀다가
+ *   가끔 자고 있는 사람 옆에 가서 앉아 바라본다.
+ * - 1층 애는 카운터 앞을 오가며 앉거나 존다.
  */
 export class CatSprite extends Phaser.GameObjects.Container {
   private body_: Phaser.GameObjects.Graphics;
   private label: Phaser.GameObjects.Text;
-  private spots: { col: number; row: number }[];
+  private spots: Pt[];
   private seed: number;
   private drawnKey = '';
+  private seg = -1;
+  private path: Pt[] = [];
+  private lookAt: Pt | null = null;
+  private lastNow = 0;
+  private restPose: CatPose = 'sit';
+  private restAngle = Math.PI / 4;
+  private heading = 0;
   col = 0;
   row = 0;
 
   constructor(
     scene: Phaser.Scene,
     private def: CatDef,
-    map: CafeMap,
+    private map: CafeMap,
+    private sleepers: SleepersFn,
   ) {
     super(scene, 0, 0);
     const seatTiles = new Set(map.seats.map((s) => `${s.col},${s.row}`));
@@ -67,38 +89,106 @@ export class CatSprite extends Phaser.GameObjects.Container {
     this.setSize(30, 30).setInteractive(new Phaser.Geom.Rectangle(-15, -28, 30, 30), Phaser.Geom.Rectangle.Contains);
     this.on('pointerover', () => this.label.setVisible(true));
     this.on('pointerout', () => this.label.setVisible(false));
-    this.update(Date.now());
+    // 처음엔 이번 구간 목적지에 이미 와 있는 것으로 시작한다
+    const now = Date.now();
+    const start = this.spot(Math.floor(now / SEG_MS));
+    this.col = start.col;
+    this.row = start.row;
+    this.update(now);
   }
 
-  private spot(k: number) {
+  private spot(k: number): Pt {
     return this.spots[Math.floor(hash(this.seed, k) * this.spots.length)] ?? { col: 0.5, row: 0.5 };
+  }
+
+  private static sleeperAt(now: number) {
+    return PAIR[hash(911, Math.floor(now / ROLE_MS)) < 0.5 ? 0 : 1]!;
+  }
+
+  /** 짝 중 자는 애의 자리: 시간대마다 하나 */
+  private bedAt(now: number): Pt {
+    return this.spots[Math.floor(hash(777, Math.floor(now / ROLE_MS)) * this.spots.length)] ?? { col: 0.5, row: 0.5 };
+  }
+
+  private isFloorFree(c: number, r: number) {
+    return this.map.blocked[r]?.[c] === false && !this.map.seats.some((s) => s.col === c && s.row === r);
+  }
+
+  /** 이번 구간 목적지: 가끔은 자는 사람 바로 옆 빈 바닥, 아니면 구역 안 아무 곳 (자는 고양이 자리는 피함) */
+  private pickTarget(k: number, now: number): { to: Pt; lookAt: Pt | null } {
+    const sleepers = this.sleepers();
+    if (sleepers.length && hash(this.seed + 11, k) < VISIT_P) {
+      const who = [...sleepers].sort((a, b) => a.id.localeCompare(b.id))[Math.floor(hash(this.seed + 17, k) * sleepers.length)]!;
+      const c0 = Math.floor(who.col);
+      const r0 = Math.floor(who.row);
+      const near: Pt[] = [];
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) if ((dc || dr) && this.isFloorFree(c0 + dc, r0 + dr)) near.push({ col: c0 + dc + 0.5, row: r0 + dr + 0.5 });
+      if (near.length) return { to: near[Math.floor(hash(this.seed + 13, k) * near.length)]!, lookAt: { col: who.col, row: who.row } };
+    }
+    const bed = PAIR.includes(this.def.id) ? this.bedAt(now) : null;
+    let p = this.spot(k);
+    if (bed && p.col === bed.col && p.row === bed.row) p = this.spot(k + 1000);
+    return { to: p, lookAt: null };
   }
 
   update(now: number) {
     if (!this.spots.length) return;
-    const k = Math.floor(now / SEG_MS);
-    const from = this.spot(k - 1);
-    const to = this.spot(k);
-    const dist = Math.hypot(to.col - from.col, to.row - from.row);
-    const walkMs = (dist / SPEED) * 1000;
-    // 구간 시작을 고양이마다 조금씩 어긋나게 (셋이 동시에 일어나지 않게)
-    const e = (now - k * SEG_MS + this.seed * 37) % SEG_MS;
-    let pose: CatPose;
-    let angle: number;
-    if (e < walkMs && dist > 0.01) {
-      const t = e / walkMs;
-      this.col = from.col + (to.col - from.col) * t;
-      this.row = from.row + (to.row - from.row) * t;
-      pose = 'walk';
-      angle = Math.atan2(to.row - from.row, to.col - from.col);
-    } else {
-      this.col = to.col;
-      this.row = to.row;
-      pose = hash(this.seed + 3, k) < 0.45 ? 'sit' : 'loaf';
-      // 앉으면 카메라 쪽(사람들 쪽)을 보는 편
-      angle = hash(this.seed + 5, k) < 0.6 ? Math.PI / 4 : hash(this.seed + 7, k) * Math.PI * 2;
+    const dt = this.lastNow ? Math.min(0.1, (now - this.lastNow) / 1000) : 0;
+    this.lastNow = now;
+
+    // 2층 짝 중 자는 차례: 정해진 자리에서 내내 식빵 자세로 잔다
+    if (PAIR.includes(this.def.id) && CatSprite.sleeperAt(now) === this.def.id) {
+      const bed = this.bedAt(now);
+      this.col = bed.col;
+      this.row = bed.row;
+      this.path = [];
+      this.seg = -1;
+      this.draw('loaf', hash(this.seed + 21, Math.floor(now / ROLE_MS)) * Math.PI * 2, 0);
+      return;
     }
-    const frame = pose === 'walk' ? Math.floor(now / 160) % 4 : 0;
+
+    // 새 구간이 되면 목적지를 정하고 길을 찾는다 (구간 시작은 고양이마다 조금씩 어긋나게)
+    const k = Math.floor((now + this.seed * 37) / SEG_MS);
+    if (k !== this.seg) {
+      this.seg = k;
+      const { to, lookAt } = this.pickTarget(k, now);
+      this.lookAt = lookAt;
+      const tiles = findPath(this.map.blocked, { col: Math.floor(this.col), row: Math.floor(this.row) }, { col: Math.floor(to.col), row: Math.floor(to.row) }, 3000, this.map.heights, STEP_HEIGHT);
+      this.path = tiles ? tiles.map((t) => ({ col: t.col + 0.5, row: t.row + 0.5 })) : [];
+      if (this.path.length) this.path[this.path.length - 1] = to;
+      this.restPose = PAIR.includes(this.def.id) || lookAt || hash(this.seed + 3, k) < 0.45 ? 'sit' : 'loaf';
+      this.restAngle = hash(this.seed + 5, k) < 0.6 ? Math.PI / 4 : hash(this.seed + 7, k) * Math.PI * 2;
+    }
+
+    if (this.path.length) {
+      // 길을 따라 걷는다
+      let step = SPEED * dt;
+      while (step > 0 && this.path.length) {
+        const next = this.path[0]!;
+        const dc = next.col - this.col;
+        const dr = next.row - this.row;
+        const d = Math.hypot(dc, dr);
+        if (d > 1e-4) this.heading = Math.atan2(dr, dc);
+        if (d <= step) {
+          this.col = next.col;
+          this.row = next.row;
+          this.path.shift();
+          step -= d;
+        } else {
+          this.col += (dc / d) * step;
+          this.row += (dr / d) * step;
+          step = 0;
+        }
+      }
+      this.draw('walk', this.heading, Math.floor(now / 160) % 4);
+      return;
+    }
+    // 도착: 자는 사람 옆이면 그쪽을 보고 앉는다
+    const angle = this.lookAt ? Math.atan2(this.lookAt.row - this.row, this.lookAt.col - this.col) : this.restAngle;
+    this.draw(this.lookAt ? 'sit' : this.restPose, angle, 0);
+  }
+
+  private draw(pose: CatPose, angle: number, frame: number) {
     const key = `${pose}|${quantizeAngle(angle).toFixed(2)}|${frame}`;
     if (key !== this.drawnKey) {
       this.drawnKey = key;

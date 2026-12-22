@@ -72,7 +72,7 @@ export class WorldScene extends Phaser.Scene {
     // 카운터 뒤 바리스타 (1층만)
     this.barista = null;
     // 이 층의 고양이
-    this.cats = CATS.filter((c) => c.floor === this.map.floor).map((c) => new CatSprite(this, c, this.map));
+    this.cats = CATS.filter((c) => c.floor === this.map.floor).map((c) => new CatSprite(this, c, this.map, () => this.sleepingPeople()));
     if (this.map.barista) {
       this.barista = new AvatarSprite(this, normalizeAppearance({ skin: 1, hair: 0, hairStyle: 'bob', top: 3, bottom: 1, shoes: 1 }), '바리스타');
       this.barista.setTilePos(this.map.barista.col, this.map.barista.row);
@@ -559,6 +559,15 @@ export class WorldScene extends Phaser.Scene {
       for (let dc = -1; dc <= 1; dc++) if (this.map.blocked[row + dr]?.[col + dc] === false) near.push({ col: col + dc, row: row + dr });
     const t = near[Math.floor(Math.random() * near.length)] ?? { col, row };
     return { col: t.col + 0.3 + Math.random() * 0.4, row: t.row + 0.3 + Math.random() * 0.4 };
+  }
+
+  /** 이 층에서 자고 있는 사람들 (나 포함): 고양이가 가끔 옆에 가 본다 */
+  private sleepingPeople() {
+    const rest = (p: string) => p === 'sleep' || p === 'lie' || p === 'lean';
+    const out: { id: string; col: number; row: number }[] = [];
+    for (const [uid, r] of this.remotes) if (rest(r.sprite.pose)) out.push({ id: uid, col: r.sprite.col, row: r.sprite.row });
+    if (this.player && rest(this.player.pose)) out.push({ id: 'me', col: this.player.col, row: this.player.row });
+    return out;
   }
 
   // ── 다른 사람과 부딪히기 ─────────────────────────────────

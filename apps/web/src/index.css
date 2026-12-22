@@ -255,3 +255,107 @@ body,
 .screen-dim {
   animation: screen-dim 600ms ease-in forwards;
 }
+
+/* 채팅: 열고 닫을 때 같은 자리에서 살짝 떠오르며 교차한다 */
+.chat-layer {
+  transition:
+    opacity 180ms ease-out,
+    transform 180ms ease-out,
+    visibility 180ms;
+}
+.chat-off {
+  opacity: 0;
+  transform: translateY(6px);
+  visibility: hidden;
+  pointer-events: none;
+}
+/* 입력창 포커스: 파란 링 대신 은은한 주황 테두리 */
+.chat-input {
+  transition:
+    opacity 180ms ease-out,
+    transform 180ms ease-out,
+    visibility 180ms,
+    border-color 150ms ease-out,
+    box-shadow 150ms ease-out;
+}
+.chat-input:focus-within {
+  border-color: rgb(255 154 82 / 0.38);
+  box-shadow:
+    0 12px 32px rgb(0 0 0 / 0.35),
+    0 0 0 3px rgb(255 154 82 / 0.08),
+    inset 0 1px 0 rgb(255 255 255 / 0.05);
+}
+/* 열린 로그에 새 줄이 들어올 때 */
+@keyframes chat-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.chat-in {
+  animation: chat-in 180ms ease-out both;
+}
+/* 닫힌 상태의 새 메시지: 들어와서 머물다 천천히 사라진다 (총 12초, ChatBox 의 FRESH_MS) */
+@keyframes chat-fresh {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  2%,
+  83% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+.chat-fresh {
+  animation: chat-fresh 12s linear both;
+}
+/* 얇고 눈에 덜 띄는 스크롤바 */
+.chat-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 214 170 / 0.16) transparent;
+}
+.chat-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.chat-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.chat-scroll::-webkit-scrollbar-thumb {
+  background: rgb(255 214 170 / 0.16);
+  border-radius: 999px;
+}
+.chat-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgb(255 214 170 / 0.28);
+}
+
+/* 움직임 줄이기: 위치 이동은 빼고 투명도만 남긴다 */
+@media (prefers-reduced-motion: reduce) {
+  .chat-layer,
+  .chat-input {
+    transition-property: opacity, visibility, border-color, box-shadow;
+  }
+  .chat-off {
+    transform: none;
+  }
+  .chat-in {
+    animation: none;
+  }
+  @keyframes chat-fresh {
+    0%,
+    83% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+}

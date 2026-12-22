@@ -8,3 +8,4 @@ functions/lib/
 .firebase/
 .claude/settings.local.json
 .bots.mjs
+.claude/worktrees/
