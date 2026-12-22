@@ -40,9 +40,19 @@ async function spawn(i: number, sleeper = false): Promise<Bot> {
   const call = async <T>(name: string, data: unknown) => (await httpsCallable(fns, name)(data)).data as T;
 
   const { user } = await signInAnonymously(auth);
-  const name = `${NAMES[i % NAMES.length]}(봇)`;
-  const appearance = randomAppearance();
-  await call('createProfile', { name, appearance });
+  // 닉네임·외형은 겹칠 수 없다. 예전 실행에서 쓴 이름이면 숫자를 붙여 다시 시도한다.
+  let name = `${NAMES[i % NAMES.length]}(봇)`;
+  let appearance = randomAppearance();
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await call('createProfile', { name, appearance });
+      break;
+    } catch (e) {
+      if ((e as { code?: string }).code !== 'functions/already-exists' || attempt >= 5) throw e;
+      name = `${NAMES[i % NAMES.length]}${Math.floor(Math.random() * 1000)}(봇)`;
+      appearance = randomAppearance();
+    }
+  }
   const classId = CAFE_ID; // 프로필을 만들면 바로 카페로 들어간다
   const me = ref(db, `rooms/${classId}/presence/${user.uid}`);
   await onDisconnect(me).remove();

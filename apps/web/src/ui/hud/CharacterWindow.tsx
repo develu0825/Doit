@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import { leaveAndSignOut } from '../../hooks/usePresence';
-import { doc, updateDoc } from 'firebase/firestore';
 import { STATS, STAT_DESC, STAT_LABELS, levelFromXp, normalizeAppearance, statLevelFromMinutes, totalStat, type Appearance, type Stat } from '@doit/shared';
-import { db } from '../../firebase/client';
 import { call, errorMessage } from '../../firebase/api';
 import { useAuthStore } from '../../stores/auth';
 import type { Facing } from '../../game/avatar/model';
@@ -104,7 +102,7 @@ export function CharacterWindow({ onClose }: { onClose: () => void }) {
           ) : (
             <>
               <AppearanceEditor value={look} onChange={setLook} />
-              <Button className="mt-4 w-full" icon="save" disabled={busy || !lookChanged} onClick={() => run(() => updateDoc(doc(db, 'users', uid), { appearance: look }))}>
+              <Button className="mt-4 w-full" icon="save" disabled={busy || !lookChanged} onClick={() => run(() => call('updateAppearance', { appearance: look }))}>
                 저장
               </Button>
             </>
