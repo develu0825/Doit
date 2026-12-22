@@ -12,12 +12,16 @@ export default defineConfig({
       manifest: {
         name: 'Doit',
         short_name: 'Doit',
-        description: '반 친구들과 같이 공부하는 2.5D 스터디 RPG',
+        description: '우리의 마음을 태우는 2.5D 스터디 RPG',
         theme_color: '#1e1b2e',
         background_color: '#1e1b2e',
         display: 'standalone',
         lang: 'ko',
-        icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }],
+        icons: [
+          { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' },
+          { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+        ],
       },
       workbox: {
         // Phaser 번들이 기본 2MB 제한을 넘는다.
