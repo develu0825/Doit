@@ -204,6 +204,7 @@ export function renderPlaza(scene: Phaser.Scene, map: CafeMap): GlowLayer {
   // ── 트리 전구 반짝임 + 내리는 눈 (매 프레임) ──
   const tree = map.furniture.find((f) => f.kind === 'tree');
   if (tree) twinkle(scene, tree);
+  renderStreets(scene, map, glow);
   snowfall(scene, map);
   bakeStatic(scene, `floor${map.floor}`);
   return glow;
@@ -930,4 +931,85 @@ function snowfall(scene: Phaser.Scene, map: CafeMap) {
   const off = () => scene.events.off(Phaser.Scenes.Events.UPDATE, step);
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
   scene.events.once(Phaser.Scenes.Events.DESTROY, off);
+}
+
+/**
+ * 광장 앞쪽 두 변 밖: 연석 → 도로(차선) → 길가 눈더미 → 건너편 보도·눈밭, 눈 덮인 나무와 가로등.
+ * 화면 아래가 새까맣게 비어 보이지 않게 하고, 멀어질수록 어둡게 사라진다.
+ */
+function renderStreets(scene: Phaser.Scene, map: CafeMap, glow: GlowLayer) {
+  const W = map.cols * U;
+  const D = map.rows * U;
+  const ROAD = 3 * U;
+  const SIDE = 2 * U;
+  const FAR = 9 * U; // 이만큼 바깥까지 바닥을 깔고, 끝은 어둠으로
+  const p: Poly[] = [];
+  // 두 띠: 오른쪽 아래(x = W 바깥, y 는 0~D+...)와 왼쪽 아래(y = D 바깥)
+  const band = (o0: number, o1: number, colorIn: number, colorOut: number) => {
+    // x 쪽 띠
+    p.push({ color: colorIn, colors: [colorIn, colorOut, colorOut, colorIn], pts: [P(W + o0, -2 * U), P(W + o1, -2 * U), P(W + o1, D + o1), P(W + o0, D + o0)] });
+    // y 쪽 띠
+    p.push({ color: colorIn, colors: [colorIn, colorIn, colorOut, colorOut], pts: [P(-2 * U, D + o0), P(W + o0, D + o0), P(W + o1, D + o1), P(-2 * U, D + o1)] });
+  };
+  band(0, 4, 0x9a968f, 0x8a8680); // 연석
+  band(4, ROAD, 0x3a3739, 0x2f2c2e); // 도로
+  band(ROAD, ROAD + SIDE, 0x6f6c69, 0x5f5c5a); // 건너편 보도
+  band(ROAD + SIDE, FAR, 0x4a4846, 0x120c0a); // 눈밭 → 어둠
+  add(scene, p, -1e7 - 1);
+
+  const q: Poly[] = [];
+  // 차선 (흐린 노란 점선)
+  for (let t = 0; t < D + ROAD; t += 40) q.push({ color: 0xc9a85a, alpha: 0.55, pts: [P(W + ROAD / 2 - 1.2, t), P(W + ROAD / 2 + 1.2, t), P(W + ROAD / 2 + 1.2, t + 20), P(W + ROAD / 2 - 1.2, t + 20)] });
+  for (let t = 0; t < W; t += 40) q.push({ color: 0xc9a85a, alpha: 0.55, pts: [P(t, D + ROAD / 2 - 1.2), P(t + 20, D + ROAD / 2 - 1.2), P(t + 20, D + ROAD / 2 + 1.2), P(t, D + ROAD / 2 + 1.2)] });
+  // 길가에 치워 둔 눈더미 (연석 쪽, 건너편 보도 쪽)
+  for (let i = 0; i < 14; i++) {
+    const t = (i + hash(i, 3)) * ((D + ROAD) / 14);
+    const s = 6 + hash(i, 4) * 8;
+    box(q, W + 5, t, 0, s, s * 1.6, 2 + hash(i, 5) * 3, 0xe3e9ee);
+    const u = (i + hash(i, 6)) * (W / 14);
+    box(q, u, D + 5, 0, s * 1.6, s, 2 + hash(i, 7) * 3, 0xe3e9ee);
+  }
+  // 건너편 눈밭의 눈 얼룩
+  for (let i = 0; i < 40; i++) {
+    const s = 10 + hash(i, 8) * 22;
+    const ox = W + ROAD + SIDE + hash(i, 9) * (FAR - ROAD - SIDE - 40);
+    const oy = hash(i, 10) * (D + FAR);
+    q.push({ color: 0xd8dfe5, alpha: 0.35 + hash(i, 11) * 0.25, pts: [P(ox, oy), P(ox + s, oy), P(ox + s, oy + s * 0.7), P(ox, oy + s * 0.7)] });
+    const px = hash(i, 12) * (W + FAR);
+    const py = D + ROAD + SIDE + hash(i, 13) * (FAR - ROAD - SIDE - 40);
+    q.push({ color: 0xd8dfe5, alpha: 0.35 + hash(i, 14) * 0.25, pts: [P(px, py), P(px + s, py), P(px + s, py + s * 0.7), P(px, py + s * 0.7)] });
+  }
+  add(scene, q, -1e7 + 0.5);
+
+  // 건너편 보도의 눈 덮인 나무와 가로등 (광장 쪽 사람보다 앞이니 깊이를 칸 위치대로)
+  const pine = (x: number, y: number, k: number) => {
+    const t: Poly[] = [];
+    box(t, x - 3, y - 3, 0, 6, 6, 10, 0x4a3324);
+    for (let i = 0; i < 3; i++) {
+      const s = 15 - i * 4.5;
+      box(t, x - s, y - s, 10 + i * 13, s * 2, s * 2, 14, shade(0x2b5a3e, i * 0.04 - (k % 2) * 0.03));
+      box(t, x - s, y - s, 24 + i * 13, s * 2, s * 2, 1.5, 0xe8eef2, { left: false, right: false });
+    }
+    add(scene, t, depthOf(x / U, y / U));
+  };
+  const lamp = (x: number, y: number) => {
+    const t: Poly[] = [];
+    box(t, x - 1.5, y - 1.5, 0, 3, 3, 84, 0x2c2530);
+    box(t, x - 5, y - 5, 84, 10, 10, 10, 0xffe2b0);
+    box(t, x - 6, y - 6, 94, 12, 12, 2.5, 0x2c2530);
+    add(scene, t, depthOf(x / U, y / U));
+    const [gx, gy] = P(x, y, 90);
+    glow.fillStyle(0xffd08a, 0.35).fillEllipse(gx, gy, 46, 46);
+    const [fx, fy] = P(x, y, 0);
+    glow.fillStyle(0xffc27a, 0.1).fillEllipse(fx, fy, 160, 80);
+  };
+  const sx = W + ROAD + SIDE * 0.5;
+  const sy = D + ROAD + SIDE * 0.5;
+  for (let i = 0; i < 4; i++) {
+    pine(sx, (i + 0.3) * (D / 4) + 30, i);
+    pine((i + 0.6) * (W / 4) - 20, sy, i + 1);
+  }
+  lamp(sx, D * 0.5);
+  lamp(W * 0.5, sy);
+  lamp(sx, sy);
 }
