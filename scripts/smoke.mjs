@@ -129,6 +129,12 @@ console.log(`  ✓ 종료 → dailyStats 수학 ${validSec}초 기록`);
 
 console.log('보안 규칙');
 await rejects(setDoc(doc(A.db, 'users', uidA), { xp: 99999 }, { merge: true }), 'permission-denied', '클라이언트 xp 수정 거부');
+const look = { skin: 1, hair: 2, hairStyle: 'bob', top: 3, bottom: 4, shoes: 1 };
+await setDoc(doc(A.db, 'users', uidA), { appearance: look }, { merge: true });
+assert.equal((await admin.doc(`users/${uidA}`).get()).get('appearance').hairStyle, 'bob');
+console.log('  ✓ 본인 외형 변경 허용');
+await rejects(setDoc(doc(A.db, 'users', uidA), { appearance: { ...look, hair: 99 } }, { merge: true }), 'permission-denied', '잘못된 외형 값 거부');
+await rejects(setDoc(doc(B.db, 'users', uidA), { appearance: look }, { merge: true }), 'permission-denied', '남의 외형 변경 거부');
 await rejects(getDoc(doc(A.db, 'sessionSecrets', sessionId)), 'permission-denied', '집중 체크 시각 읽기 거부');
 await rejects(getDoc(doc(B.db, 'sessions', sessionId)), 'permission-denied', '남의 세션 읽기 거부');
 await rejects(getDoc(doc(A.db, 'inviteCodes', inviteCode)), 'permission-denied', '초대코드 목록 읽기 거부');

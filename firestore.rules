@@ -4,9 +4,20 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
 
     // 게임 진행 데이터(xp, 스탯, 코인 등)는 Cloud Functions(Admin SDK)만 쓴다.
+    function validIndex(v, n) { return v is int && v >= 0 && v < n; }
+    function validAppearance(a) {
+      return a.keys().hasOnly(['skin', 'hair', 'hairStyle', 'top', 'bottom', 'shoes'])
+        && validIndex(a.skin, 5) && validIndex(a.hair, 8) && validIndex(a.top, 8)
+        && validIndex(a.bottom, 8) && validIndex(a.shoes, 4)
+        && a.hairStyle in ['short', 'long', 'spiky', 'bob'];
+    }
+
     match /users/{uid} {
       allow read: if signedIn();
-      allow write: if false;
+      // 외형(appearance)만 본인이 직접 바꿀 수 있다. 나머지는 서버 전용.
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['appearance'])
+        && validAppearance(request.resource.data.appearance);
     }
     match /classes/{classId} {
       allow read: if signedIn() && request.auth.uid in resource.data.memberUids;

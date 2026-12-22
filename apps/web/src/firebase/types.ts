@@ -1,5 +1,5 @@
 import type { Timestamp } from 'firebase/firestore';
-import type { SessionStatus, Stat, Subject, PauseReason } from '@doit/shared';
+import type { Appearance, SessionStatus, Stat, Subject, PauseReason } from '@doit/shared';
 
 export interface UserDoc {
   name: string;
@@ -12,6 +12,8 @@ export interface UserDoc {
   stats: Record<Stat, number>;
   statXp: Record<Stat, number>;
   streak: number;
+  lastStudyDate: string | null;
+  appearance?: Appearance;
 }
 
 export interface ClassDoc {
@@ -30,6 +32,9 @@ export interface SessionDoc {
   startedAt: Timestamp;
   lastBeat: Timestamp;
   validSec: number;
+  xpGained?: number;
+  coinsGained?: number;
+  levelUps?: number;
 }
 
 export interface DailyStatsDoc {

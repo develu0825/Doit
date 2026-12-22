@@ -1,14 +1,15 @@
 import { FieldValue } from 'firebase-admin/firestore';
-import { STATS } from '@doit/shared';
+import { STATS, normalizeAppearance, randomAppearance } from '@doit/shared';
 import { callable, db, HttpsError, requireString } from './util';
 
 export const createProfile = callable<'createProfile'>(async (data, uid) => {
   const name = requireString(data.name, '이름', 1, 12);
+  const appearance = data.appearance ? normalizeAppearance(data.appearance) : null;
   const ref = db().doc(`users/${uid}`);
   await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (snap.exists) {
-      tx.update(ref, { name });
+      tx.update(ref, appearance ? { name, appearance } : { name });
       return;
     }
     const zeros = Object.fromEntries(STATS.map((s) => [s, 0]));
@@ -24,6 +25,7 @@ export const createProfile = callable<'createProfile'>(async (data, uid) => {
       statXp: zeros,
       streak: 0,
       lastStudyDate: null,
+      appearance: appearance ?? randomAppearance(),
       createdAt: FieldValue.serverTimestamp(),
     });
   });

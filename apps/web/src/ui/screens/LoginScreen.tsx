@@ -2,29 +2,31 @@ import { useState } from 'react';
 import { GoogleAuthProvider, signInAnonymously, signInWithPopup } from 'firebase/auth';
 import { auth, useEmulators } from '../../firebase/client';
 import { errorMessage } from '../../firebase/api';
-import { Button, Card } from '../Card';
+import { Btn, Window } from '../rpg';
 
 export function LoginScreen() {
   const [error, setError] = useState<string | null>(null);
-
   const run = (fn: () => Promise<unknown>) => () => fn().catch((e) => setError(errorMessage(e)));
 
   return (
-    <div className="flex h-full items-center justify-center p-4">
-      <Card className="w-full max-w-sm text-center">
-        <img src="/icon.svg" alt="" className="mx-auto mb-3 h-24 w-24" />
-        <div className="mb-1 text-3xl font-black tracking-tight">Doit</div>
-        <p className="mb-6 text-sm text-white/60">우리의 마음을 태우는 스터디 RPG 🔥</p>
-        <Button className="w-full" onClick={run(() => signInWithPopup(auth, new GoogleAuthProvider()))}>
-          Google로 시작하기
-        </Button>
-        {useEmulators && (
-          <Button variant="ghost" className="mt-2 w-full" onClick={run(() => signInAnonymously(auth))}>
-            게스트로 시작 (개발용)
-          </Button>
-        )}
-        {error && <p className="mt-3 text-sm text-rose-400">{error}</p>}
-      </Card>
+    <div className="starfield flex h-full flex-col items-center justify-center gap-6 p-4">
+      <div className="rpg-pop flex flex-col items-center">
+        <img src="/icon.svg" alt="" className="h-32 w-32 drop-shadow-[0_8px_0_rgba(0,0,0,0.35)]" />
+        <h1 className="pixel-shadow mt-2 font-[family-name:var(--font-pixel-big)] text-6xl text-gold">Doit</h1>
+        <p className="mt-2 text-sm text-cream/80">우리의 마음을 태우는 스터디 RPG 🔥</p>
+      </div>
+      <Window className="w-full max-w-xs">
+        <div className="flex flex-col gap-3">
+          <Btn onClick={run(() => signInWithPopup(auth, new GoogleAuthProvider()))}>▶ Google로 모험 시작</Btn>
+          {useEmulators && (
+            <Btn tone="ghost" onClick={run(() => signInAnonymously(auth))}>
+              게스트로 시작 (개발용)
+            </Btn>
+          )}
+        </div>
+        {error && <p className="mt-3 text-xs text-rose-300">{error}</p>}
+      </Window>
+      <p className="rpg-blink text-xs text-cream/60">PRESS START</p>
     </div>
   );
 }

@@ -1,9 +1,257 @@
 @import 'tailwindcss';
+@import 'galmuri/dist/galmuri.css';
+
+@theme {
+  --font-pixel: 'Galmuri11', 'Galmuri9', system-ui, sans-serif;
+  --font-pixel-big: 'Galmuri14', 'Galmuri11', system-ui, sans-serif;
+  --color-ink: #2a1f12;
+  --color-gold: #e8c170;
+  --color-gold-deep: #a6782f;
+  --color-cream: #fff3d6;
+  --color-night: #120d1e;
+}
 
 html,
 body,
 #root {
   margin: 0;
   height: 100%;
-  background: #1e1b2e;
+  background: #120d1e;
+  font-family: var(--font-pixel);
+  color: var(--color-cream);
+  -webkit-font-smoothing: none;
+}
+
+/* ── 창: 금테 3겹 프레임 ─────────────────────────────── */
+.rpg-window {
+  position: relative;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.04), transparent 40%),
+    linear-gradient(180deg, #2c2146 0%, #1b1430 100%);
+  border: 3px solid var(--color-gold);
+  box-shadow:
+    0 0 0 3px #3b2a14,
+    inset 0 0 0 2px #6b4a1f,
+    inset 0 0 0 4px rgb(0 0 0 / 0.35),
+    0 8px 0 3px rgb(0 0 0 / 0.35);
+  border-radius: 3px;
+  color: var(--color-cream);
+}
+.rpg-window::before,
+.rpg-window::after {
+  /* 모서리 장식 */
+  content: '';
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: var(--color-gold);
+  box-shadow: 0 0 0 2px #3b2a14;
+  transform: rotate(45deg);
+  top: -7px;
+}
+.rpg-window::before {
+  left: -7px;
+}
+.rpg-window::after {
+  right: -7px;
+}
+
+.rpg-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 12px 4px;
+  background: linear-gradient(180deg, #f3cd7e, #c9913f);
+  color: var(--color-ink);
+  font-weight: 700;
+  border: 2px solid #3b2a14;
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.2), inset 0 2px 0 rgb(255 255 255 / 0.4);
+  text-shadow: 0 1px 0 rgb(255 255 255 / 0.4);
+}
+
+/* ── 버튼 ─────────────────────────────────────────────── */
+.rpg-btn {
+  --b1: #f6c15a;
+  --b2: #d9822b;
+  --fg: var(--color-ink);
+  font-family: var(--font-pixel);
+  font-weight: 700;
+  color: var(--fg);
+  background: linear-gradient(180deg, var(--b1), var(--b2));
+  border: 2px solid #3b2a14;
+  box-shadow:
+    inset -2px -3px 0 rgb(0 0 0 / 0.22),
+    inset 2px 2px 0 rgb(255 255 255 / 0.45),
+    0 3px 0 #3b2a14;
+  padding: 8px 14px;
+  border-radius: 2px;
+  transition: transform 60ms, filter 120ms;
+  text-shadow: 0 1px 0 rgb(255 255 255 / 0.35);
+  cursor: pointer;
+}
+.rpg-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.rpg-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    inset -2px -3px 0 rgb(0 0 0 / 0.22),
+    inset 2px 2px 0 rgb(255 255 255 / 0.45),
+    0 1px 0 #3b2a14;
+}
+.rpg-btn:disabled {
+  filter: grayscale(0.8) brightness(0.7);
+  cursor: not-allowed;
+}
+.rpg-btn.blue {
+  --b1: #7fb4ff;
+  --b2: #3f6fd8;
+  --fg: #fff;
+  text-shadow: 0 1px 0 rgb(0 0 0 / 0.4);
+}
+.rpg-btn.red {
+  --b1: #ff8a7a;
+  --b2: #c8473c;
+  --fg: #fff;
+  text-shadow: 0 1px 0 rgb(0 0 0 / 0.4);
+}
+.rpg-btn.ghost {
+  --b1: #4e4170;
+  --b2: #362a55;
+  --fg: var(--color-cream);
+  text-shadow: none;
+}
+
+/* ── 게이지 ───────────────────────────────────────────── */
+.rpg-bar {
+  position: relative;
+  height: 14px;
+  background: #0c0814;
+  border: 2px solid #3b2a14;
+  box-shadow: inset 0 2px 0 rgb(0 0 0 / 0.5);
+  overflow: hidden;
+}
+.rpg-bar > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 6px, rgb(0 0 0 / 0.15) 6px 7px),
+    linear-gradient(180deg, #ffe38a, #e0a630 60%, #b87a1f);
+  box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.5);
+  transition: width 400ms ease-out;
+}
+.rpg-bar.green > i {
+  background:
+    repeating-linear-gradient(90deg, transparent 0 6px, rgb(0 0 0 / 0.15) 6px 7px),
+    linear-gradient(180deg, #9cf08a, #46b07a 60%, #2f7a4a);
+}
+.rpg-bar > span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  color: #fff;
+  text-shadow: 1px 1px 0 #000;
+}
+
+/* ── 슬롯 (과목, 아이템) ──────────────────────────────── */
+.rpg-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  background: linear-gradient(180deg, #1a1329, #120d1e);
+  border: 2px solid #4a3a6e;
+  box-shadow: inset 0 0 0 1px #000;
+  color: var(--color-cream);
+  cursor: pointer;
+  transition: border-color 120ms, transform 80ms;
+}
+.rpg-slot:hover {
+  border-color: #8a77c8;
+}
+.rpg-slot.on {
+  border-color: var(--color-gold);
+  background: linear-gradient(180deg, #3d2f17, #221a0d);
+  box-shadow: inset 0 0 0 1px #000, 0 0 10px rgb(232 193 112 / 0.5);
+}
+
+.rpg-input {
+  width: 100%;
+  font-family: var(--font-pixel);
+  background: #0c0814;
+  color: var(--color-cream);
+  border: 2px solid #4a3a6e;
+  box-shadow: inset 0 2px 0 rgb(0 0 0 / 0.5);
+  padding: 8px 10px;
+  outline: none;
+}
+.rpg-input:focus {
+  border-color: var(--color-gold);
+}
+
+.pixel-shadow {
+  text-shadow:
+    2px 2px 0 #3b2a14,
+    -1px -1px 0 #3b2a14,
+    1px -1px 0 #3b2a14,
+    -1px 1px 0 #3b2a14;
+}
+
+@keyframes rpg-pop {
+  0% {
+    transform: scale(0.85);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.rpg-pop {
+  animation: rpg-pop 260ms ease-out both;
+}
+@keyframes rpg-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+.rpg-blink {
+  animation: rpg-blink 1.2s steps(2) infinite;
+}
+@keyframes rpg-float {
+  0% {
+    transform: translate(-50%, 8px);
+    opacity: 0;
+  }
+  15%,
+  80% {
+    transform: translate(-50%, 0);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -6px);
+    opacity: 0;
+  }
+}
+.rpg-banner {
+  animation: rpg-float 2.6s ease-out both;
+}
+
+.starfield {
+  background:
+    radial-gradient(1px 1px at 10% 20%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 30% 70%, #fff 50%, transparent 51%),
+    radial-gradient(2px 2px at 55% 15%, #ffe9a8 50%, transparent 51%),
+    radial-gradient(1px 1px at 75% 45%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 90% 80%, #fff 50%, transparent 51%),
+    radial-gradient(2px 2px at 15% 85%, #c8d8ff 50%, transparent 51%),
+    radial-gradient(1px 1px at 45% 40%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 65% 90%, #fff 50%, transparent 51%),
+    linear-gradient(180deg, #120d1e 0%, #2a1f4a 60%, #4a2f5a 100%);
 }

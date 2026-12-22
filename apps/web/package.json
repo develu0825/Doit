@@ -12,6 +12,7 @@
   "dependencies": {
     "@doit/shared": "*",
     "firebase": "^11.0.0",
+    "galmuri": "^2.40.3",
     "phaser": "^3.80.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

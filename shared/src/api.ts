@@ -1,9 +1,10 @@
 import type { Stat, Subject } from './subjects';
+import type { Appearance } from './avatar';
 import type { SessionStatus } from './session';
 
 /** Cloud Functions callable 요청/응답 타입. 클라이언트와 서버가 같이 쓴다. */
 export interface Api {
-  createProfile: { req: { name: string }; res: { ok: true } };
+  createProfile: { req: { name: string; appearance?: Appearance }; res: { ok: true } };
   createClass: { req: { name: string }; res: { classId: string; inviteCode: string } };
   joinClass: { req: { inviteCode: string }; res: { classId: string } };
   startSession: { req: { subject: Subject }; res: { sessionId: string } };
