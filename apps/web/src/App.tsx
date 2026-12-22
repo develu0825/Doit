@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CAFE_ID, normalizeAppearance, normalizeDesk } from '@doit/shared';
+import { isCafeId, normalizeAppearance, normalizeDesk, type CafeId } from '@doit/shared';
 import { PhaserGame } from './game/PhaserGame';
 import { useAuthBootstrap } from './hooks/useAuthBootstrap';
 import { useMyBubble, usePauseOnLeave, usePresence } from './hooks/usePresence';
@@ -23,8 +23,9 @@ import { ActPicker } from './ui/hud/ActPicker';
 import { TravelOverlay, WorldPicker } from './ui/hud/WorldPicker';
 import { SidePanel } from './ui/hud/SidePanel';
 import { PlayerPlate } from './ui/hud/PlayerPlate';
+import { Button } from './ui/kit';
 import { LoginScreen } from './ui/screens/LoginScreen';
-import { OnboardingScreen } from './ui/screens/OnboardingScreen';
+import { ClassPicker, OnboardingScreen } from './ui/screens/OnboardingScreen';
 
 /** 화면이 바뀌거나 다른 탭에서 돌아오면 어둠에서 서서히 밝아진다 */
 function ScreenFade({ screen }: { screen: string }) {
@@ -64,20 +65,38 @@ function Screen() {
   }
   if (status === 'signedOut') return <LoginScreen />;
   if (!profile) return <OnboardingScreen />;
-  if (profile.classId !== CAFE_ID) return <MovingToCafe />;
+  if (!isCafeId(profile.classId)) return <PickClass />;
   return <MainScreen />;
 }
 
-/** 예전에 반을 나눠 쓰던 계정: 카페 하나로 옮긴다 (한 번만) */
-function MovingToCafe() {
+/** 반이 없거나 예전 반에 있던 계정: 반을 골라야 카페에 들어간다 */
+function PickClass() {
+  const [pick, setPick] = useState<CafeId | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    call('enterCafe', {}).catch((e) => setError(errorMessage(e)));
-  }, []);
+  const go = async () => {
+    if (!pick) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await call('enterCafe', { classId: pick });
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-4 bg-[#1a120d]">
-      <img src="/icon.svg" alt="" className="pulse-soft h-16 w-16" />
-      <div className="text-xs text-dim">{error ?? '카페로 들어가는 중…'}</div>
+    <div className="flex h-full items-center justify-center bg-[#1a120d] p-4">
+      <div className="panel pop-in w-full max-w-sm p-6">
+        <h2 className="mb-2 font-[family-name:var(--font-pixel-big)] text-lg">반 고르기</h2>
+        <p className="mb-4 text-xs text-muted">우리 반 카페로 들어가요. 반마다 카페가 따로 있고, 밖의 광장에서는 다른 반 친구도 만나요.</p>
+        <ClassPicker value={pick} onChange={setPick} />
+        <Button className="mt-5 w-full" icon="play" disabled={!pick || busy} onClick={go}>
+          {busy ? '들어가는 중' : '카페 들어가기'}
+        </Button>
+        {error && <p className="mt-2 text-xs text-bad">{error}</p>}
+      </div>
     </div>
   );
 }
@@ -108,11 +127,11 @@ function MainScreen() {
   useChat();
   const sendEmote = (e: string) => setEmote({ e, at: Date.now() });
 
-  // 2층(쉬는 곳)에 있는 동안은 어떤 경로로 왔든 작업 시간이 오르지 않게 멈춘다
+  // 2층(쉬는 곳)이나 광장(밖)에 있는 동안은 어떤 경로로 왔든 작업 시간이 오르지 않게 멈춘다
   useEffect(() => {
     const check = () => {
       const sess = useStudyStore.getState().session;
-      if (useGameStore.getState().floor === 2 && sess?.status === 'active' && !useStudyStore.getState().busy)
+      if (useGameStore.getState().floor !== 1 && sess?.status === 'active' && !useStudyStore.getState().busy)
         studyAction(() => call('pauseSession', { sessionId: sess.id }), 'paused');
     };
     check();
@@ -132,8 +151,8 @@ function MainScreen() {
     };
     // 자리에 앉으면 작업 시작 (쉬는 중이면 재개)
     const onSeated = () => {
-      // 2층 라운지는 쉬는 곳이라 작업을 시작하지 않는다
-      if (useGameStore.getState().floor === 2) return;
+      // 작업은 우리 반 카페 1층에서만. 2층 라운지(쉬는 곳)와 광장에서는 시작하지 않는다
+      if (useGameStore.getState().floor !== 1) return;
       const sess = useStudyStore.getState().session;
       if (useStudyStore.getState().busy) return;
       if (!sess) {

@@ -2,7 +2,9 @@ import { useEffect } from 'react';
 import { create } from 'zustand';
 import { limitToLast, onChildAdded, push, query, ref, serverTimestamp } from 'firebase/database';
 import { rtdb } from '../firebase/client';
+import { PLAZA_ROOM } from '@doit/shared';
 import { CHAT_MAX } from '../multiplayer/presence';
+import { useRoomId } from './usePresence';
 import { useAuthStore } from '../stores/auth';
 import { useGameStore } from '../stores/game';
 
@@ -16,15 +18,17 @@ export interface ChatMsg {
 
 const KEEP = 40;
 
-/** 같은 반 채팅 (최근 40개만 받는다) */
+/** 지금 있는 방 채팅 (우리 반 카페 또는 광장, 최근 40개만 받는다) */
 export const useChatStore = create<{ msgs: ChatMsg[] }>(() => ({ msgs: [] }));
 
 export function useChat() {
   const uid = useAuthStore((s) => s.uid);
-  const classId = useAuthStore((s) => s.profile?.classId ?? null);
+  const roomId = useRoomId();
   useEffect(() => {
-    if (!classId || !uid) return;
-    const off = onChildAdded(query(ref(rtdb, `rooms/${classId}/chat`), limitToLast(KEEP)), (snap) => {
+    if (!roomId || !uid) return;
+    // 방을 옮기면 예전 방 채팅은 지우고 새 방 것을 받는다
+    useChatStore.setState({ msgs: [] });
+    const off = onChildAdded(query(ref(rtdb, `rooms/${roomId}/chat`), limitToLast(KEEP)), (snap) => {
       const v = snap.val() as Omit<ChatMsg, 'id'> | null;
       if (!v || typeof v.text !== 'string') return;
       useChatStore.setState((s) => ({ msgs: [...s.msgs, { ...v, id: snap.key! }].slice(-KEEP) }));
@@ -33,7 +37,7 @@ export function useChat() {
       off();
       useChatStore.setState({ msgs: [] });
     };
-  }, [classId, uid]);
+  }, [roomId, uid]);
 }
 
 let lastSent = 0;
@@ -45,7 +49,9 @@ export async function sendChat(text: string, showBubble: (t: string) => void) {
   if (!t || !uid || !profile?.classId || Date.now() - lastSent < 800) return false;
   lastSent = Date.now();
   showBubble(t);
-  await push(ref(rtdb, `rooms/${profile.classId}/chat`), {
+  // 광장에 있으면 모든 반이 같이 보는 광장 채팅으로
+  const room = useGameStore.getState().floor === 0 ? PLAZA_ROOM : profile.classId;
+  await push(ref(rtdb, `rooms/${room}/chat`), {
     uid,
     name: (useGameStore.getState().name || profile.name).slice(0, 12),
     text: t,

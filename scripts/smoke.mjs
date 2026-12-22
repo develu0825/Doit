@@ -58,18 +58,37 @@ async function freeLook() {
   }
 }
 
-console.log('카페 입장 (반 없이 모두 한 곳)');
-await rejects(A.call('enterCafe', {}), 'failed-precondition', '프로필 없이 입장 거부');
+console.log('반별 카페 입장');
+await rejects(A.call('enterCafe', { classId: 'cafe' }), 'failed-precondition', '프로필 없이 입장 거부');
+await rejects(A.call('createProfile', { name: `Cheolsu${RUN}`, classId: 'cafe-2-9' }), 'invalid-argument', '없는 반으로 만들기 거부');
+assert.equal((await admin.doc(`users/${uidA}`).get()).exists, false, '거부되면 프로필도 안 생김');
 await A.call('createProfile', { name: `Cheolsu${RUN}` });
-await B.call('createProfile', { name: `영희${RUN}` });
+const uidB = B.auth.currentUser.uid;
+await B.call('createProfile', { name: `영희${RUN}`, classId: 'cafe-2-1' });
 const classId = 'cafe';
-assert.equal((await getDoc(doc(A.db, 'users', uidA))).data().classId, classId);
-// 예전 반에 있던 계정도 카페로 옮겨진다
-await admin.doc(`users/${B.auth.currentUser.uid}`).update({ classId: 'old-class' });
-assert.equal((await B.call('enterCafe', {})).classId, classId);
+assert.equal((await getDoc(doc(A.db, 'users', uidA))).data().classId, classId, '반을 안 보내면 3반(cafe)');
+assert.equal((await admin.doc(`users/${uidB}`).get()).get('classId'), 'cafe-2-1', '고른 반으로 들어감');
+const members = async (id) => (await admin.doc(`classes/${id}`).get()).get('memberUids') ?? [];
+assert.ok((await members('cafe-2-1')).includes(uidB), '1반 멤버');
+assert.equal((await admin.doc('classes/cafe-2-1').get()).get('name'), '2학년 1반');
+assert.ok(!(await members(classId)).includes(uidB), '3반에는 없음');
+await rejects(B.call('enterCafe', { classId: 'plaza' }), 'invalid-argument', '광장·없는 반으로 옮기기 거부');
+await rejects(B.call('enterCafe', {}), 'invalid-argument', '반 없이 옮기기 거부');
+// 반 바꾸기: 예전 반에서 빠지고 새 반에 들어간다
+assert.equal((await B.call('enterCafe', { classId })).classId, classId);
+assert.equal((await admin.doc(`users/${uidB}`).get()).get('classId'), classId);
+assert.ok(!(await members('cafe-2-1')).includes(uidB), '1반에서 빠짐');
 const cls = (await getDoc(doc(B.db, 'classes', classId))).data();
-assert.ok(cls.memberUids.includes(uidA) && cls.memberUids.includes(B.auth.currentUser.uid));
-console.log('  2명 모두 카페에 입장');
+assert.ok(cls.memberUids.includes(uidA) && cls.memberUids.includes(uidB));
+// 같은 반을 다시 골라도 그대로 (한 번만 들어 있음)
+await B.call('enterCafe', { classId });
+assert.equal((await members(classId)).filter((u) => u === uidB).length, 1, '같은 반 다시 골라도 중복 없음');
+await rejects(getDoc(doc(B.db, 'classes', 'cafe-2-1')), 'permission-denied', '떠난 반 문서는 못 읽음');
+// 예전 반(목록에 없는 반)에 있던 계정도 반을 골라 옮겨진다
+await admin.doc(`users/${uidB}`).update({ classId: 'old-class' });
+assert.equal((await B.call('enterCafe', { classId })).classId, classId);
+assert.equal((await admin.doc('classes/old-class').get()).exists, false, '없는 예전 반 문서는 만들지 않음');
+console.log('  반 고르기·바꾸기 통과, 2명 모두 3반 카페에 입장');
 
 console.log('닉네임·외형 중복 금지');
 const lookA = (await admin.doc(`users/${uidA}`).get()).get('appearance');

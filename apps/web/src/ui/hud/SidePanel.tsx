@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { collection, documentId, getDocs, query, where } from 'firebase/firestore';
-import { normalizeAppearance } from '@doit/shared';
+import { cafeOf, normalizeAppearance } from '@doit/shared';
 import { db } from '../../firebase/client';
 import type { UserDoc } from '../../firebase/types';
 import type { PresenceState } from '../../multiplayer/presence';
@@ -37,7 +37,7 @@ export function SidePanel() {
           setOpen(true);
         }}
         className="panel pointer-events-auto flex items-center gap-2 px-3 py-1.5 text-xs text-muted outline-none hover:text-text"
-        title="지금 카페에 있는 사람"
+        title="지금 같은 곳(우리 반 카페 또는 광장)에 있는 사람"
       >
         <i className="h-1.5 w-1.5 rounded-full bg-ok shadow-[0_0_6px_#7ad38c]" />
         {online}명
@@ -75,6 +75,8 @@ export function SidePanel() {
 interface Row {
   uid: string;
   name: string;
+  /** 다른 반 사람이면 반 이름 (광장에서 "민수 · 1반") */
+  cls?: string;
   appearance: ReturnType<typeof normalizeAppearance>;
   level: number | null;
   streak: number | null;
@@ -88,7 +90,8 @@ function statusOf(p: Pick<PresenceState, 'state' | 'pose' | 'floor' | 'offlineAt
   if (p.pose === 'sleep' || p.pose === 'lie' || p.pose === 'lean') return { status: '자는 중', tone: 'sleep' };
   if (p.state === 'studying') return { status: '작업 중', tone: 'work' };
   if (p.state === 'break') return { status: '쉬는 중', tone: 'rest' };
-  return { status: (p.floor ?? 1) === 2 ? '2층에 있음' : '카페에 있음', tone: 'here' };
+  const floor = p.floor ?? 1;
+  return { status: floor === 0 ? '광장에 있음' : floor === 2 ? '2층에 있음' : '카페에 있음', tone: 'here' };
 }
 
 const TONE: Record<Row['tone'], string> = {
@@ -99,7 +102,10 @@ const TONE: Record<Row['tone'], string> = {
   off: 'bg-white/15',
 };
 
-/** 카페 멤버 전체: 접속한 사람 먼저(작업 중 → 쉬는 중 → 자는 중), 그다음 오프라인 */
+/**
+ * 우리 반 멤버 전체 + 지금 같은 방(우리 반 카페 또는 광장)에 있는 사람.
+ * 접속한 사람 먼저(작업 중 → 쉬는 중 → 자는 중), 그다음 오프라인. 광장의 다른 반 사람은 "· 1반" 처럼 반을 붙인다
+ */
 function People() {
   const { uid: myUid, profile, clazz } = useAuthStore();
   const others = useRoomStore((s) => s.others);
@@ -145,11 +151,13 @@ function People() {
     for (const [uid, p] of Object.entries(others)) {
       seen.add(uid);
       const u = users[uid];
-      list.push({ uid, name: p.name, appearance: p.appearance, level: u?.level ?? null, streak: u?.streak ?? null, me: false, ...statusOf(p) });
+      const cls = p.classId && p.classId !== profile?.classId ? cafeOf(p.classId)?.short : undefined;
+      list.push({ uid, name: p.name, cls, appearance: p.appearance, level: u?.level ?? null, streak: u?.streak ?? null, me: false, ...statusOf(p) });
     }
     for (const [uid, u] of Object.entries(users)) {
       if (seen.has(uid)) continue;
-      list.push({ uid, name: u.name, appearance: normalizeAppearance(u.appearance), level: u.level, streak: u.streak, me: false, status: '오프라인', tone: 'off' });
+      // 내가 광장에 있으면 카페 안에 있는 친구는 안 보이므로 오프라인이라고 단정하지 않는다
+      list.push({ uid, name: u.name, appearance: normalizeAppearance(u.appearance), level: u.level, streak: u.streak, me: false, status: myFloor === 0 ? '광장에 없음' : '오프라인', tone: 'off' });
     }
     const order: Row['tone'][] = ['work', 'rest', 'here', 'sleep', 'off'];
     return list.sort((a, b) => Number(b.me) - Number(a.me) || order.indexOf(a.tone) - order.indexOf(b.tone) || a.name.localeCompare(b.name));
@@ -168,7 +176,10 @@ function People() {
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex items-baseline gap-1.5">
-                <span className="truncate text-[13px] text-text">{r.name}</span>
+                <span className="truncate text-[13px] text-text">
+                  {r.name}
+                  {r.cls && <span className="text-muted"> · {r.cls}</span>}
+                </span>
                 {r.me && <span className="text-[10px] text-[#ffba78]">나</span>}
                 {r.level !== null && <span className="text-[10px] text-dim">Lv.{r.level}</span>}
               </span>

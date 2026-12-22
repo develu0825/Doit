@@ -102,14 +102,14 @@ export function useAutoPresence() {
   }, []);
 }
 
-function freeSeat(seats: Seat[], floor: 1 | 2) {
+function freeSeat(seats: Seat[], floor: 0 | 1 | 2) {
   const others = Object.values(useRoomStore.getState().others);
   const taken = new Set(others.filter((o) => (o.floor ?? 1) === floor && o.pose !== 'walk' && o.pose !== 'stand').map((o) => `${Math.floor(o.col)},${Math.floor(o.row)}`));
   const free = seats.filter((s) => !taken.has(`${s.col},${s.row}`));
   return free[Math.floor(Math.random() * free.length)] ?? null;
 }
 
-function placeAt(seat: Seat, floor: 1 | 2, pose: 'work') {
+function placeAt(seat: Seat, floor: 0 | 1 | 2, pose: 'work') {
   useGameStore.setState({
     away: true,
     floor,
