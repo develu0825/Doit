@@ -3,6 +3,7 @@ import { equippedItems, type Appearance, type Equipped, type ItemDef } from '@do
 import { UNIT, depthOf, fillPolys, project } from '../iso';
 import { AVATAR_HEIGHT, FACING_ANGLE, avatarPolys, quantizeAngle, type Facing, type Pose } from './model';
 import type { Bubble } from '../../multiplayer/presence';
+import type { Poly } from '../voxel';
 
 const TEXT_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
   fontFamily: 'Galmuri11, sans-serif',
@@ -24,6 +25,9 @@ export class AvatarSprite extends Phaser.GameObjects.Container {
   private frame = 0;
   private frameTime = 0;
   private body_: Phaser.GameObjects.Graphics;
+  /** 엎드려 잘 때 책상 위 상체: 책상보다 앞에 그려야 해서 컨테이너 밖에 따로 둔다 */
+  private upper: Phaser.GameObjects.Graphics;
+  private upperBias = 0;
   private nameText: Phaser.GameObjects.Text;
   private bubble: Phaser.GameObjects.Text;
   private shadow!: Phaser.GameObjects.Container;
@@ -35,10 +39,22 @@ export class AvatarSprite extends Phaser.GameObjects.Container {
     const shadow = scene.add.container(0, 0, [scene.add.ellipse(0, 1, 30, 15, 0x000000, 0.1), scene.add.ellipse(0, 1, 20, 10, 0x000000, 0.16)]);
     this.shadow = shadow;
     this.body_ = scene.add.graphics();
+    this.upper = scene.add.graphics().setVisible(false);
+    this.once(Phaser.GameObjects.Events.DESTROY, () => this.upper.destroy());
     this.nameText = scene.add.text(0, -AVATAR_HEIGHT - 12, name, TEXT_STYLE).setOrigin(0.5);
     this.bubble = scene.add
-      .text(0, -AVATAR_HEIGHT - 28, '', { ...TEXT_STYLE, fontSize: '10px', color: '#f6ead8', backgroundColor: '#21170fe6', padding: { x: 5, y: 3 }, strokeThickness: 0 })
-      .setOrigin(0.5)
+      .text(0, -AVATAR_HEIGHT - 20, '', {
+        ...TEXT_STYLE,
+        fontSize: '10px',
+        color: '#f6ead8',
+        backgroundColor: '#21170fe6',
+        padding: { x: 5, y: 3 },
+        strokeThickness: 0,
+        align: 'center',
+        // 채팅처럼 긴 문장은 줄바꿈 (한글은 띄어쓰기가 없어도 끊기게)
+        wordWrap: { width: 140, useAdvancedWrap: true },
+      })
+      .setOrigin(0.5, 1)
       .setVisible(false);
     this.add([shadow, this.body_, this.nameText, this.bubble]);
     scene.add.existing(this);
@@ -110,6 +126,13 @@ export class AvatarSprite extends Phaser.GameObjects.Container {
     this.y = this.baseY - this.z;
     // 높은 곳(다락)에 있으면 같은 칸의 바닥 조각보다 위에 그려야 한다
     this.setDepth(depthOf(this.col, this.row) + this.z * 2);
+    this.upper.setPosition(this.x, this.y).setDepth(this.depth + this.upperBias);
+  }
+
+  setVisible(v: boolean) {
+    super.setVisible(v);
+    this.upper?.setVisible(v && this.upperBias > 0);
+    return this;
   }
 
   private stepZ(delta: number) {
@@ -145,12 +168,21 @@ export class AvatarSprite extends Phaser.GameObjects.Container {
     if (key === this.drawnKey) return;
     this.drawnKey = key;
     this.body_.clear();
-    fillPolys(this.body_, avatarPolys(this.appearance, this.angle, this.pose, this.frame, this.items));
+    this.upper.clear();
+    // 책상이 카메라 쪽(+col/+row)에 있을 때만 상체를 따로 앞에 그린다
+    const towardCam = Math.cos(this.angle) + Math.sin(this.angle);
+    const split = this.pose === 'sleep' && towardCam > 0.5;
+    const out: { upper?: Poly[] } = {};
+    fillPolys(this.body_, avatarPolys(this.appearance, this.angle, this.pose, this.frame, this.items, split ? out : undefined));
+    if (out.upper) fillPolys(this.upper, out.upper);
+    this.upperBias = split ? 150 : 0;
+    this.upper.setVisible(split && this.visible);
+    this.applyZ();
     // 소파·빈백에 누우면 가구가 그림자를 대신하니 발밑 그림자는 숨긴다 (떠 보이지 않게)
     this.shadow.setVisible(this.pose !== 'lie' && this.pose !== 'lean');
     const lift = this.pose === 'sit' || this.pose === 'work' ? 18 : this.pose === 'sleep' ? 26 : this.pose === 'lie' ? 36 : this.pose === 'lean' ? 26 : 0;
     this.nameText.setY(-AVATAR_HEIGHT - 12 + lift);
-    this.bubble.setY(-AVATAR_HEIGHT - 28 + lift);
+    this.bubble.setY(-AVATAR_HEIGHT - 20 + lift);
   }
 }
 

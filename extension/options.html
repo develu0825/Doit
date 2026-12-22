@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<title>Doit 자동 감지</title>
+<style>
+  body { font: 13px/1.5 -apple-system, 'Apple SD Gothic Neo', sans-serif; background: #1a120d; color: #f6ead8; margin: 0; padding: 16px; min-width: 300px; }
+  h1 { font-size: 15px; margin: 0 0 4px; }
+  p { color: #b9a58f; margin: 0 0 12px; font-size: 12px; }
+  label { display: block; margin: 12px 0 4px; }
+  small { color: #8a7766; }
+  textarea { width: 100%; box-sizing: border-box; height: 90px; background: #24180f; color: #f6ead8; border: 1px solid #3a2a1d; border-radius: 4px; padding: 6px; font: 12px ui-monospace, monospace; }
+  button { margin-top: 12px; background: #ffba78; color: #2a160c; border: 0; border-radius: 4px; padding: 6px 12px; cursor: pointer; }
+  #ok { color: #7ad38c; margin-left: 8px; }
+</style>
+</head>
+<body>
+  <h1>Doit 자동 감지</h1>
+  <p>보고 있는 탭이 작업이면 작업 중, 딴짓이면 수면으로 바뀝니다. 주소는 이 컴퓨터 밖으로 나가지 않고 종류만 Doit 에 전달돼요.</p>
+  <label>작업으로 칠 사이트 <small>한 줄에 하나 (기본 목록에 더해짐)</small></label>
+  <textarea id="work" placeholder="example.com"></textarea>
+  <label>딴짓으로 칠 사이트 <small>작업 목록보다 우선</small></label>
+  <textarea id="play" placeholder="example.com"></textarea>
+  <button id="save">저장</button><span id="ok"></span>
+  <script src="options.js" type="module"></script>
+</body>
+</html>

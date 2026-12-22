@@ -90,9 +90,11 @@ export class WorldScene extends Phaser.Scene {
         : { col: this.map.spawn.col + 0.5, row: this.map.spawn.row + 0.5 };
     this.player.setTilePos(start.col, start.row);
     if (woke) {
-      // 자던 자리에서 기지개 켜고 일어난다
-      this.player.setPose('stand', st.wakeAt!.facing);
+      // 자던 자리에서 기지개 켜고 일어난다. 자동으로 작업하던 자리면 그대로 앉아 있는다
+      const seat = st.wakeAt!.seated ? this.map.seats.find((s) => s.col === st.wakeAt!.col && s.row === st.wakeAt!.row) : undefined;
       useGameStore.setState({ arrivedVia: null, wakeAt: null });
+      if (seat) this.sitAt(seat);
+      else this.player.setPose('stand', st.wakeAt!.facing);
     }
     if (viaStairs) {
       this.player.setPose('stand', -Math.PI / 2);
@@ -143,10 +145,11 @@ export class WorldScene extends Phaser.Scene {
     const kb = this.input.keyboard!;
     const K = Phaser.Input.Keyboard.KeyCodes;
     this.keys = kb.addKeys({ up: K.UP, down: K.DOWN, left: K.LEFT, right: K.RIGHT, w: K.W, a: K.A, s: K.S, d: K.D, e: K.E }, false) as typeof this.keys;
-    this.keys.e.on('down', () => this.sitNear());
+    const typing = () => useGameStore.getState().typing || isTextField(document.activeElement);
+    this.keys.e.on('down', () => !typing() && this.sitNear());
     // 짧게 톡 눌러도 한 걸음은 움직이게: 누른 순간부터 최소 140ms는 눌린 것으로 친다
     for (const k of ['up', 'down', 'left', 'right', 'w', 'a', 's', 'd'] as const) {
-      this.keys[k].on('down', () => (this.tapUntil[k] = this.time.now + 140));
+      this.keys[k].on('down', () => !typing() && (this.tapUntil[k] = this.time.now + 140));
     }
 
     // 클릭 = 이동, 드래그 = 화면 이동(확대했을 때), 휠/트랙패드 = 부드러운 확대·축소
@@ -186,11 +189,17 @@ export class WorldScene extends Phaser.Scene {
         if (s.locked && !prev.locked && !this.seat) this.goToNearestSeat();
         if (s.myBubble !== prev.myBubble) this.player.setBubble(s.myBubble);
         if (s.spectator !== prev.spectator) this.player.setVisible(!s.spectator);
+        if (s.typing !== prev.typing) {
+          // 입력창에 친 글자가 이동·앉기 키로 새지 않게 (눌린 채로 남은 키도 풀어 준다)
+          kb.enabled = !s.typing;
+          kb.resetKeys();
+        }
       }),
       useRoomStore.subscribe((s) => this.syncRemotes(s.others)),
     );
     this.syncRemotes(useRoomStore.getState().others);
     this.player.setBubble(st.myBubble);
+    kb.enabled = !st.typing;
     const onSit = () => this.sitNear();
     const onRestart = () => this.scene.restart();
     gameEvents.on('restartScene', onRestart);
@@ -230,12 +239,13 @@ export class WorldScene extends Phaser.Scene {
     let sx = 0;
     let sy = 0;
     const k = this.keys;
-    const held = (name: keyof typeof this.keys) => k[name].isDown || time < (this.tapUntil[name] ?? 0);
+    // 채팅 등 입력창에 글을 쓰는 중이면 키보드로 움직이지 않는다
+    const typing = useGameStore.getState().typing || isTextField(document.activeElement);
+    const held = (name: keyof typeof this.keys) => !typing && (k[name].isDown || time < (this.tapUntil[name] ?? 0));
     if (held('up') || held('w')) sy -= 1;
     if (held('down') || held('s')) sy += 1;
     if (held('left') || held('a')) sx -= 1;
     if (held('right') || held('d')) sx += 1;
-    const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement;
 
     if ((sx || sy) && !typing) {
       // 작업 중에 움직이면 자동으로 쉬기 (타이머 멈춤)
@@ -641,6 +651,8 @@ export class WorldScene extends Phaser.Scene {
 
   private publish(force = false) {
     this.lastPublish = this.time.now;
+    // 자리 비움(자동 수면·자동 작업) 중에는 바깥에서 정한 자리를 덮어쓰지 않는다
+    if (useGameStore.getState().away) return;
     const col = Math.floor(this.player.col);
     const row = Math.floor(this.player.row);
     const prev = useGameStore.getState();
@@ -802,3 +814,5 @@ export class WorldScene extends Phaser.Scene {
   }
 
 }
+
+const isTextField = (el: Element | null) => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;

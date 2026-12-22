@@ -365,7 +365,8 @@ function renderFurniture(scene: Phaser.Scene, f: Furniture, glow: GlowLayer, z =
         const edge = shade(wood, 0.12);
         box(p, x, 0, 0, U, 2, H, shade(wood, -0.3), { top: false, right: false }); // 뒤판: 앞을 보는 면이 책 뒤 배경
         box(p, x, 0, 0, U, D, 4, shade(wood, -0.1), { right: e.lastCol }); // 걸레받이
-        if (e.firstCol) box(p, x, 0, 0, 2, D, H, wood, { right: false });
+        // 왼쪽 옆판: 보이는 건 안쪽 면(책 쪽)이라 그 면을 칠한다. 선반·책보다 먼저 그려서 뒤로 깔린다
+        if (e.firstCol) box(p, x, 0, 0, 2, D, H, shade(wood, -0.15));
         const families = [
           [0x2f6b5e, 0x3d7d6e, 0x245a4e],
           [0x2c4a7a, 0x3a5c90, 0x223c66],
@@ -1053,7 +1054,19 @@ export function seatItemPolys(
     nc: { lap: [20, 0, 10, 14], lidBox: [19, 0, 1, 14], scr: [P(x + 20.1, y + 1, z + 2.2), P(x + 20.1, y + 13, z + 2.2), P(x + 20.1, y + 13, z + 10), P(x + 20.1, y + 1, z + 10)], cup: [24, 17], pods: [22, -3] },
     pc: { lap: [2, 9, 10, 14], lidBox: [11, 9, 1, 14], cup: [4, 25], pods: [5, 4] },
   };
-  const l = lay[seat.facing]!;
+  let l = lay[seat.facing]!;
+  // 창가 바는 상판이 칸보다 좁아서(26) 자리 쪽으로 붙이면 소품이 상판 밖으로 나간다 → 안쪽으로 당긴다
+  const host = map.furniture.find((f) => col >= f.col && col < f.col + f.w && row >= f.row && row < f.row + f.d);
+  if (host?.kind === 'bar' && seat.facing === 'nc') {
+    const k = -6;
+    l = {
+      lap: [l.lap[0] + k, l.lap[1], l.lap[2], l.lap[3]],
+      lidBox: [l.lidBox[0] + k, l.lidBox[1], l.lidBox[2], l.lidBox[3]],
+      scr: l.scr?.map((_q, i) => P(x + 20.1 + k, y + (i === 0 || i === 3 ? 1 : 13), z + (i < 2 ? 2.2 : 10))),
+      cup: [l.cup[0] + k, l.cup[1]],
+      pods: [l.pods[0] + k, l.pods[1]],
+    };
+  }
   // 노트북
   p.push(...boxPolys(x + l.lap[0], y + l.lap[1], z, l.lap[2], l.lap[3], 1.2, lid));
   p.push(...boxPolys(x + l.lidBox[0], y + l.lidBox[1], z + 1.2, l.lidBox[2], l.lidBox[3], 10, lid));

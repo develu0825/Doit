@@ -8,6 +8,16 @@
             ".write": "auth != null && auth.uid === $uid",
             ".validate": "!newData.exists() || (newData.hasChildren(['name', 'col', 'row', 'state']) && newData.child('name').isString() && newData.child('name').val().length <= 12 && newData.child('col').isNumber() && newData.child('row').isNumber())"
           }
+        },
+        "chat": {
+          ".read": "auth != null",
+          ".indexOn": [
+            "at"
+          ],
+          "$id": {
+            ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid",
+            ".validate": "newData.hasChildren(['uid','name','text','at']) && newData.child('name').isString() && newData.child('name').val().length <= 12 && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 80 && newData.child('at').val() === now"
+          }
         }
       }
     }

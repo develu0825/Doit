@@ -28,7 +28,11 @@ export function quantizeAngle(a: number, steps = 16) {
 
 /** 복셀 사람 폴리곤 (원점 = 발밑 중앙). frame 은 걷기 애니메이션 단계 (0~3). */
 /** facing 은 4방향 이름 또는 각도(라디안) */
-export function avatarPolys(a: Appearance, facing: Facing | number, pose: Pose, frame = 0, items: ItemDef[] = []): Poly[] {
+/**
+ * out 을 넘기면 엎드려 잘 때 책상 위로 올라가는 상체(몸통·팔·머리)를 out.upper 로 따로 돌려준다.
+ * 책상이 캐릭터보다 앞에 있으면 책상이 머리를 덮으니, 상체만 책상보다 앞에 그리기 위해서다.
+ */
+export function avatarPolys(a: Appearance, facing: Facing | number, pose: Pose, frame = 0, items: ItemDef[] = [], out?: { upper?: Poly[] }): Poly[] {
   const skin = PALETTES.skin[a.skin]!;
   const hair = PALETTES.hair[a.hair]!;
   const top = PALETTES.top[a.top]!;
@@ -105,6 +109,7 @@ export function avatarPolys(a: Appearance, facing: Facing | number, pose: Pose, 
   if (pose === 'sleep') {
     // 책상에 엎드려 자는 자세: 상체를 거의 눕히듯 숙여 책상 위로 팔과 머리를 올린다
     // (책상은 바라보는 쪽 한 칸 앞, 가장자리 f ≈ 16, 높이 ≈ 26)
+    const legs = parts.length;
     add(-1, -6, zt, 7, 12, 8, top);
     add(3, -6, zt + 5, 12, 12, 6, top);
     add(12, -9, zt + 9, 12, 3, 3, top);
@@ -116,7 +121,9 @@ export function avatarPolys(a: Appearance, facing: Facing | number, pose: Pose, 
     add(17, -5, zh, 11, 10, 9, skin);
     add(16.5, -5.5, zh + 6, 12, 11, 4.5, hair);
     add(16, -5.5, zh - 0.5, 2.5, 11, 9, hair);
-    return partsToPolys(parts, facing);
+    if (!out) return partsToPolys(parts, facing);
+    out.upper = partsToPolys(parts.slice(legs), facing);
+    return partsToPolys(parts.slice(0, legs), facing);
   }
   add(-3, -6, zt, 6, 12, 18, top); // 몸통
   add(-3, -6, zt - 2, 6, 12, 2, shade(bottom, -0.1)); // 허리

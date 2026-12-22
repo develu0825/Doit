@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Doit 자동 감지",
+  "version": "0.1.0",
+  "description": "지금 보는 크롬 탭이 작업인지 딴짓인지 Doit 에 알려 줍니다. 주소는 내 컴퓨터 밖으로 나가지 않아요.",
+  "permissions": ["tabs", "storage"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "content_scripts": [
+    {
+      "matches": ["http://localhost/*", "http://127.0.0.1/*", "https://*.web.app/*", "https://*.firebaseapp.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "options_page": "options.html",
+  "action": { "default_title": "Doit 자동 감지", "default_popup": "options.html" }
+}

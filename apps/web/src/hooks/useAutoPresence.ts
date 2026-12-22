@@ -1,0 +1,173 @@
+import { useEffect } from 'react';
+import { buildCafe, buildLounge } from '../game/world/cafe';
+import { FACING_ANGLE } from '../game/avatar/model';
+import type { Seat } from '../game/world/types';
+import { call } from '../firebase/api';
+import { gameEvents, useGameStore } from '../stores/game';
+import { useAutoStore, type ExtCategory } from '../stores/auto';
+import { useRoomStore } from '../stores/room';
+import { useStudyStore } from '../stores/study';
+import { studyAction } from './useStudySession';
+
+/** 크롬을 안 보고 있으면 이만큼 뒤에 잔다 */
+const AWAY_AFTER_MS = 5000;
+/** 딴짓 사이트를 이만큼 보고 있으면 잔다 (잠깐 들른 건 봐준다) */
+const PLAY_AFTER_MS = 15_000;
+/** 작업 사이트를 이만큼 보고 있으면 알아서 작업을 시작한다 */
+const WORK_AFTER_MS = 10_000;
+/** 컴퓨터를 이만큼 안 만지면 자리 비움 (Idle Detection 최소 1분) */
+const IDLE_THRESHOLD_MS = 5 * 60_000;
+
+type Want = 'here' | 'sleep' | 'work' | 'keep';
+
+/**
+ * 지금 무엇을 하고 있는지 보고 캐릭터 상태를 알아서 바꾼다.
+ * - 컴퓨터를 5분 넘게 안 만지거나 화면이 잠기면: 작업을 멈추고 2층에서 잔다
+ * - (확장 프로그램) 유튜브·디스코드 같은 딴짓 탭을 보고 있으면: 작업을 멈추고 잔다
+ * - (확장 프로그램) Doit 을 안 보고 GitHub·백준 같은 작업 탭을 보고 있으면: 1층 빈자리에 앉아 작업을 시작한다
+ * - Doit 탭이 숨겨졌고 작업 중이 아니면: 잔다 (작업 중이면 IDE 에 있을 수 있으니 그대로 둔다)
+ * 탭이 숨겨지면 게임 루프가 멈추므로, 걸어가는 대신 상태만 바꿔서 다른 사람들에게 보이게 한다. 돌아오면 그 자리에서 일어난다.
+ */
+export function useAutoPresence() {
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let pending: Want | null = null;
+
+    const want = (): { w: Want; after: number } => {
+      const { idle, ext } = useAutoStore.getState();
+      const hidden = document.visibilityState === 'hidden';
+      const working = useStudyStore.getState().session?.status === 'active';
+      if (idle) return { w: 'sleep', after: 0 };
+      if (ext === 'play') return { w: 'sleep', after: PLAY_AFTER_MS };
+      if (!hidden) return { w: 'here', after: 0 };
+      if (ext === 'work' && !working) return { w: 'work', after: WORK_AFTER_MS };
+      if (working) return { w: 'keep', after: 0 };
+      return { w: 'sleep', after: AWAY_AFTER_MS };
+    };
+
+    const apply = (w: Want) => {
+      const g = useGameStore.getState();
+      if (w === 'here') {
+        if (g.away) {
+          useGameStore.setState({ away: false, arrivedVia: 'wake', seatId: null });
+          gameEvents.emit('restartScene');
+        }
+      } else if (w === 'sleep') {
+        // 이미 2층에서 자고 있으면 그대로
+        if (g.away && g.floor === 2) return;
+        const seat = freeSeat(buildLounge().seats, 2);
+        if (!seat) return;
+        // 2층으로 가면 작업은 App 쪽에서 알아서 멈춘다
+        placeAt(seat, 2, seat.rest ?? 'sleep');
+      } else if (w === 'work') {
+        if (useStudyStore.getState().busy) return;
+        const seat = g.away && g.floor === 1 && g.seatId ? null : freeSeat(buildCafe().seats, 1);
+        if (seat) placeAt(seat, 1, 'work');
+        const sess = useStudyStore.getState().session;
+        if (!sess) studyAction(() => call('startSession', { category: 'dev', title: '작업' }));
+        else if (sess.status === 'paused') studyAction(() => call('resumeSession', { sessionId: sess.id }));
+      }
+    };
+
+    const evaluate = () => {
+      const { w, after } = want();
+      if (w === pending) return;
+      pending = w;
+      if (timer) clearTimeout(timer);
+      timer = null;
+      if (w === 'keep') return;
+      if (after === 0) apply(w);
+      else
+        timer = setTimeout(() => {
+          timer = null;
+          apply(w);
+        }, after);
+    };
+
+    document.addEventListener('visibilitychange', evaluate);
+    const offAuto = useAutoStore.subscribe(evaluate);
+    // 작업이 끝나거나 멈추면(숨겨진 채로) 다시 따져 본다
+    const offStudy = useStudyStore.subscribe((s, prev) => s.session?.status !== prev.session?.status && evaluate());
+    const offExt = listenExtension();
+    startIdleDetection();
+    evaluate();
+    return () => {
+      document.removeEventListener('visibilitychange', evaluate);
+      offAuto();
+      offStudy();
+      offExt();
+      stopIdle?.abort();
+      stopIdle = null;
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
+}
+
+function freeSeat(seats: Seat[], floor: 1 | 2) {
+  const others = Object.values(useRoomStore.getState().others);
+  const taken = new Set(others.filter((o) => (o.floor ?? 1) === floor && o.pose !== 'walk' && o.pose !== 'stand').map((o) => `${Math.floor(o.col)},${Math.floor(o.row)}`));
+  const free = seats.filter((s) => !taken.has(`${s.col},${s.row}`));
+  return free[Math.floor(Math.random() * free.length)] ?? null;
+}
+
+function placeAt(seat: Seat, floor: 1 | 2, pose: 'sleep' | 'lie' | 'lean' | 'work') {
+  useGameStore.setState({
+    away: true,
+    floor,
+    seatId: seat.id,
+    zone: seat.zone,
+    wakeAt: { col: seat.col, row: seat.row, facing: seat.facing, seated: floor === 1 },
+    pos: { col: seat.col + 0.5, row: seat.row + 0.5, facing: seat.facing, angle: FACING_ANGLE[seat.facing], pose },
+  });
+}
+
+// ── 확장 프로그램 ─────────────────────────────────────
+const CATS: ExtCategory[] = ['work', 'play', 'other', 'doit', 'outside'];
+
+function listenExtension() {
+  const onMsg = (e: MessageEvent) => {
+    if (e.source !== window || e.data?.__doitExt !== 1) return;
+    const cat = e.data.cat as ExtCategory;
+    if (CATS.includes(cat) && useAutoStore.getState().ext !== cat) useAutoStore.setState({ ext: cat });
+  };
+  window.addEventListener('message', onMsg);
+  // 페이지가 늦게 떴을 때를 위해 지금 상태를 물어본다
+  window.postMessage({ __doitPage: 1, ask: true }, location.origin);
+  return () => window.removeEventListener('message', onMsg);
+}
+
+// ── 컴퓨터 자리 비움 (Idle Detection API) ─────────────────
+interface IdleDetectorLike extends EventTarget {
+  userState: 'active' | 'idle' | null;
+  screenState: 'locked' | 'unlocked' | null;
+  start(o: { threshold: number; signal: AbortSignal }): Promise<void>;
+}
+type IdleCtor = { new (): IdleDetectorLike; requestPermission(): Promise<'granted' | 'denied'> };
+const Idle = (window as unknown as { IdleDetector?: IdleCtor }).IdleDetector;
+let stopIdle: AbortController | null = null;
+
+async function startIdleDetection() {
+  if (!Idle) return useAutoStore.setState({ idlePerm: 'unsupported' });
+  const perm = await navigator.permissions.query({ name: 'idle-detection' as PermissionName }).catch(() => null);
+  const state = perm?.state ?? 'prompt';
+  useAutoStore.setState({ idlePerm: state });
+  if (state !== 'granted' || stopIdle) return;
+  stopIdle = new AbortController();
+  const d = new Idle();
+  const update = () => {
+    const idle = d.userState === 'idle' || d.screenState === 'locked';
+    if (useAutoStore.getState().idle !== idle) useAutoStore.setState({ idle });
+  };
+  d.addEventListener('change', update);
+  await d.start({ threshold: IDLE_THRESHOLD_MS, signal: stopIdle.signal }).catch(() => {
+    stopIdle = null;
+  });
+}
+
+/** 버튼을 눌렀을 때만 부를 수 있다 (브라우저 규칙) */
+export async function enableIdleDetection() {
+  if (!Idle) return;
+  const r = await Idle.requestPermission().catch(() => 'denied' as const);
+  useAutoStore.setState({ idlePerm: r });
+  if (r === 'granted') startIdleDetection();
+}

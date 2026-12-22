@@ -26,6 +26,10 @@ export interface PresenceState {
 
 export const EMOTES = ['안녕!', '화이팅', 'ㅋㅋㅋ', '굿', '졸려', '도와줘'] as const;
 export const EMOTE_MS = 3500;
+export const CHAT_MAX = 80;
+
+/** 말풍선이 떠 있는 시간: 짧은 리액션은 3.5초, 긴 채팅은 글자 수만큼 더 (최대 9초) */
+export const bubbleMs = (text: string) => Math.min(9000, Math.max(EMOTE_MS, 2000 + text.length * 120));
 
 function clock(sec: number) {
   const s = Math.floor(sec);
@@ -46,7 +50,7 @@ export interface Bubble {
 
 /** 머리 위 말풍선 */
 export function bubbleFor(p: Pick<PresenceState, 'state' | 'category' | 'title' | 'studySec' | 'studyAt' | 'emote'> & { pose?: Pose }, now: number): Bubble | null {
-  if (p.emote && now - p.emote.at < EMOTE_MS) return { text: p.emote.e };
+  if (p.emote && now - p.emote.at < bubbleMs(p.emote.e)) return { text: p.emote.e };
   if (p.pose === 'sleep' || p.pose === 'lie' || p.pose === 'lean') return { text: '쿨쿨…' };
   if (p.state === 'studying' && p.category) {
     // 서버와 같은 상한 안에서만 흘러가게 보인다

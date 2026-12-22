@@ -3,7 +3,8 @@ import { normalizeAppearance } from '@doit/shared';
 import { PhaserGame } from './game/PhaserGame';
 import { useAuthBootstrap } from './hooks/useAuthBootstrap';
 import { leaveAndSignOut, useMyBubble, usePresence } from './hooks/usePresence';
-import { useAwaySleep } from './hooks/useAwaySleep';
+import { useAutoPresence } from './hooks/useAutoPresence';
+import { useChat } from './hooks/useChat';
 import { EMOTES, type PresenceState } from './multiplayer/presence';
 import { useAuthStore } from './stores/auth';
 import { gameEvents, useGameStore } from './stores/game';
@@ -16,6 +17,8 @@ import { FocusCheckModal } from './ui/hud/FocusCheckModal';
 import { ShopWindow } from './ui/hud/ShopWindow';
 import { TimerDock } from './ui/hud/TimerDock';
 import { StatsWindow } from './ui/hud/StatsWindow';
+import { ChatBox } from './ui/hud/ChatBox';
+import { AutoDetectCard } from './ui/hud/AutoDetectCard';
 import { PlayerPlate } from './ui/hud/PlayerPlate';
 import { LoginScreen } from './ui/screens/LoginScreen';
 import { OnboardingScreen } from './ui/screens/OnboardingScreen';
@@ -82,7 +85,8 @@ function MainScreen() {
   const [emote, setEmote] = useState<PresenceState['emote']>(null);
   usePresence(emote);
   useMyBubble(emote);
-  useAwaySleep();
+  useAutoPresence();
+  useChat();
   const sendEmote = (e: string) => setEmote({ e, at: Date.now() });
 
   // 2층(쉬는 곳)에 있는 동안은 어떤 경로로 왔든 작업 시간이 오르지 않게 멈춘다
@@ -135,7 +139,7 @@ function MainScreen() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement) return;
+      if (e.target instanceof HTMLInputElement || useGameStore.getState().typing) return;
       if (e.key === 'c' || e.key === 'C') setCharOpen((o) => !o);
       if (e.key === 'b' || e.key === 'B') setShopOpen((o) => !o);
       if (e.key === 'Escape') {
@@ -157,6 +161,12 @@ function MainScreen() {
         <div className="absolute top-3 left-3 sm:top-4 sm:left-4">
           <PlayerPlate onOpen={() => setCharOpen(true)} />
 
+        </div>
+        <div className="absolute top-3 right-3 sm:top-4 sm:right-4">
+          <AutoDetectCard />
+        </div>
+        <div className="absolute bottom-[132px] left-3 z-10 sm:left-4 min-[1100px]:bottom-4">
+          <ChatBox onBubble={sendEmote} />
         </div>
         <div className="absolute inset-x-0 bottom-3 flex justify-center px-3 sm:bottom-4">
           <TimerDock onOpen={() => setStatsOpen(true)} />

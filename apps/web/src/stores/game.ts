@@ -14,7 +14,7 @@ interface GameState {
   /** 계단으로 막 올라왔/내려왔으면 계단 입구에서 시작 */
   arrivedVia: 'stairs' | 'wake' | null;
   /** 자리를 비운 동안 2층에서 자고 있던 자리 (돌아오면 여기서 일어난다) */
-  wakeAt: { col: number; row: number; facing: Facing } | null;
+  wakeAt: { col: number; row: number; facing: Facing; seated?: boolean } | null;
   away: boolean;
   /** 로그인 전 배경으로만 보여줄 때: 내 캐릭터를 숨긴다 */
   spectator: boolean;
@@ -22,6 +22,8 @@ interface GameState {
   locked: boolean;
   /** 내 머리 위 말풍선 */
   myBubble: Bubble | null;
+  /** 채팅 입력 중이면 키보드 이동을 끈다 */
+  typing: boolean;
   /** 씬 → React */
   seatId: string | null;
   nearSeatId: string | null;
@@ -42,6 +44,7 @@ export const useGameStore = create<GameState>(() => ({
   spectator: false,
   locked: false,
   myBubble: null,
+  typing: false,
   seatId: null,
   nearSeatId: null,
   zone: null,
