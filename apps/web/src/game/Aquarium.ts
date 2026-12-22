@@ -211,7 +211,7 @@ export class Aquarium {
         if (want !== f.dir && Math.abs(dx) > 1.5) this.turn(f, want);
         f.x += Math.sign(dx) * Math.min(Math.abs(dx), sp * dt);
         f.ty = food.y;
-        f.tz = Math.min(this.zMax, food.z);
+        f.tz = Math.min(this.zMax, this.zMin + 6 + (f.y - y0) * 0.6, food.z);
         // 입이 먹이에 닿으면 꿀꺽
         if (Math.abs(dx) < 2.2 && Math.abs(food.y - f.y) < 2.2 && Math.abs(food.z - f.z) < 2.5) {
           this.flakes.splice(this.flakes.indexOf(food), 1);
@@ -238,7 +238,8 @@ export class Aquarium {
       f.y += (f.ty - f.y) * ease;
       f.z += (f.tz - f.z) * ease;
       f.y = Phaser.Math.Clamp(f.y, y0 + 2, y1 - 2.5);
-      f.z = Phaser.Math.Clamp(f.z, this.zMin, this.zMax);
+      // 뒤쪽(벽 쪽)일수록 화면에서 뚜껑 윗면과 겹쳐 보이므로 덜 올라가게 한다 (실제로도 뚜껑 밑이라 가려질 자리)
+      f.z = Phaser.Math.Clamp(f.z, this.zMin, Math.min(this.zMax, this.zMin + 6 + (f.y - y0) * 0.6));
     }
 
     // 거품: 바닥이나 물고기 입에서 가끔 올라온다
