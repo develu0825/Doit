@@ -3,6 +3,8 @@ import {
   CAFE_ID,
   STATS,
   appearanceKey,
+  isDrinkId,
+  isLaptopId,
   nicknameKey,
   normalizeAppearance,
   randomAppearance,
@@ -165,5 +167,15 @@ export const allocateStat = callable<'allocateStat'>(async (data, uid) => {
     if (free < points) throw new HttpsError('failed-precondition', '남은 포인트가 부족해요.');
     tx.update(ref, { freePoints: free - points, [`stats.${data.stat}`]: FieldValue.increment(points) });
   });
+  return { ok: true };
+});
+
+/** 앉을 때 책상에 놓이는 노트북·음료 고르기 */
+export const setDesk = callable<'setDesk'>(async (data, uid) => {
+  if (!isLaptopId(data.laptop)) throw new HttpsError('invalid-argument', '노트북 종류가 올바르지 않아요.');
+  if (!isDrinkId(data.drink)) throw new HttpsError('invalid-argument', '음료 종류가 올바르지 않아요.');
+  const ref = db().doc(`users/${uid}`);
+  if (!(await ref.get()).exists) throw new HttpsError('failed-precondition', '프로필을 먼저 만들어 주세요.');
+  await ref.update({ desk: { laptop: data.laptop, drink: data.drink } });
   return { ok: true };
 });

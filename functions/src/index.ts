@@ -2,7 +2,7 @@ import './init';
 import { onCall } from 'firebase-functions/v2/https';
 import { levelFromXp } from '@doit/shared';
 
-export { createProfile, updateAppearance, allocateStat } from './profile';
+export { createProfile, updateAppearance, allocateStat, setDesk } from './profile';
 export { enterCafe } from './classes';
 export { buyItem, equipItem } from './shop';
 export { pruneChat } from './chat';

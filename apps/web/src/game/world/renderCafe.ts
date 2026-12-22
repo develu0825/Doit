@@ -6,6 +6,8 @@ import { createRainWindows } from './rainWindow';
 import { GlowLayer } from './glow';
 import { createNeonSign } from './neonSign';
 import { FACING_DELTA } from './types';
+import { DESK_LAYOUT, drinkPolys, laptopPolys, shiftLayout } from './deskItems';
+import { DEFAULT_DESK, type Desk } from '@doit/shared';
 import type { Facing, Seat } from './types';
 
 const U = UNIT;
@@ -993,11 +995,12 @@ function deskTop(map: CafeMap, col: number, row: number): number {
   }
 }
 
-/** 앉으면 책상에 생기는 소품: 노트북, 커피 */
+/** 앉으면 책상에 생기는 소품: 그 사람이 고른 노트북과 음료 */
 export function seatItemPolys(
   map: CafeMap,
   seat: { col: number; row: number; facing: keyof typeof FACING_DELTA },
   working: boolean,
+  desk: Desk = DEFAULT_DESK,
 ): { polys: Poly[]; depthCol: number; depthRow: number; depthBias: number } {
   const [dc, dr] = FACING_DELTA[seat.facing];
   const col = seat.col + dc;
@@ -1005,41 +1008,16 @@ export function seatItemPolys(
   const x = col * U;
   const y = row * U;
   const z = deskTop(map, col, row);
-  const lid = 0xb8bcc8;
-  const screen = working ? 0xcfe6ff : 0x4a5468;
-  const p: Poly[] = [];
   const floorZ = map.heights[row]?.[col] ?? 0;
   // 책상 칸 안에서 "자리 쪽 가장자리"에 놓는다
-  type L = { lap: [number, number, number, number]; lidBox: [number, number, number, number]; scr?: Pt[]; cup: [number, number]; pods: [number, number] };
-  const lay: Record<string, L> = {
-    pr: { lap: [9, 2, 14, 10], lidBox: [9, 11, 14, 1], cup: [25, 4], pods: [3, 5] },
-    // 같은 테이블을 두 사람이 쓸 수 있게 nr 은 왼쪽 절반, nc 는 위쪽 절반에 놓는다
-    nr: { lap: [0, 20, 14, 10], lidBox: [0, 19, 14, 1], scr: [P(x + 1, y + 20.1, z + 2.2), P(x + 13, y + 20.1, z + 2.2), P(x + 13, y + 20.1, z + 10), P(x + 1, y + 20.1, z + 10)], cup: [17, 24], pods: [-3, 22] },
-    nc: { lap: [20, 0, 10, 14], lidBox: [19, 0, 1, 14], scr: [P(x + 20.1, y + 1, z + 2.2), P(x + 20.1, y + 13, z + 2.2), P(x + 20.1, y + 13, z + 10), P(x + 20.1, y + 1, z + 10)], cup: [24, 17], pods: [22, -3] },
-    pc: { lap: [2, 9, 10, 14], lidBox: [11, 9, 1, 14], cup: [4, 25], pods: [5, 4] },
-  };
-  let l = lay[seat.facing]!;
+  let l = DESK_LAYOUT[seat.facing];
   // 창가 바는 상판이 칸보다 좁아서(26) 자리 쪽으로 붙이면 소품이 상판 밖으로 나간다 → 안쪽으로 당긴다
   const host = map.furniture.find((f) => col >= f.col && col < f.col + f.w && row >= f.row && row < f.row + f.d);
-  if (host?.kind === 'bar' && seat.facing === 'nc') {
-    const k = -6;
-    l = {
-      lap: [l.lap[0] + k, l.lap[1], l.lap[2], l.lap[3]],
-      lidBox: [l.lidBox[0] + k, l.lidBox[1], l.lidBox[2], l.lidBox[3]],
-      scr: l.scr?.map((_q, i) => P(x + 20.1 + k, y + (i === 0 || i === 3 ? 1 : 13), z + (i < 2 ? 2.2 : 10))),
-      cup: [l.cup[0] + k, l.cup[1]],
-      pods: [l.pods[0] + k, l.pods[1]],
-    };
-  }
-  // 노트북
-  p.push(...boxPolys(x + l.lap[0], y + l.lap[1], z, l.lap[2], l.lap[3], 1.2, lid));
-  p.push(...boxPolys(x + l.lidBox[0], y + l.lidBox[1], z + 1.2, l.lidBox[2], l.lidBox[3], 10, lid));
-  if (l.scr) p.push({ color: screen, pts: l.scr });
-  // 커피 (테이크아웃 컵 + 슬리브 + 뚜껑)
-  const [cx, cy] = l.cup;
-  p.push(...boxPolys(x + cx, y + cy, z, 4.5, 4.5, 7, 0xf4efe6));
-  p.push(...boxPolys(x + cx - 0.2, y + cy - 0.2, z + 2, 4.9, 4.9, 2.5, 0xa8744a));
-  p.push(...boxPolys(x + cx - 0.3, y + cy - 0.3, z + 7, 5.1, 5.1, 1, 0x3a2c26));
+  if (host?.kind === 'bar' && seat.facing === 'nc') l = shiftLayout(l, -6);
+  const p: Poly[] = [
+    ...laptopPolys(desk.laptop, x, y, z, l, seat.facing, working),
+    ...drinkPolys(desk.drink, x + l.cup[0], y + l.cup[1], z),
+  ];
   return { polys: liftPolys(p, floorZ), depthCol: col + 0.5, depthRow: row + 0.5, depthBias: floorZ * 2 };
 }
 

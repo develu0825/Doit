@@ -1,4 +1,4 @@
-import { CATEGORIES, type ActState, type Appearance, type Category, type Equipped } from '@doit/shared';
+import { CATEGORIES, type ActState, type Appearance, type Category, type Desk, type Equipped } from '@doit/shared';
 import type { Facing, Pose } from '../game/avatar/model';
 
 /** rooms/{classId}/presence/{uid} 에 올라가는 실시간 상태 */
@@ -6,6 +6,8 @@ export interface PresenceState {
   name: string;
   appearance: Appearance;
   equipped?: Equipped;
+  /** 앉으면 책상에 놓이는 노트북·음료 (옛 클라이언트는 없음 → 기본값) */
+  desk?: Desk;
   col: number;
   row: number;
   facing: Facing;
