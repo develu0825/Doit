@@ -1,0 +1,35 @@
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
+import { VitePWA } from 'vite-plugin-pwa';
+
+export default defineConfig({
+  plugins: [
+    react(),
+    tailwindcss(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      manifest: {
+        name: 'Doit',
+        short_name: 'Doit',
+        description: '반 친구들과 같이 공부하는 2.5D 스터디 RPG',
+        theme_color: '#1e1b2e',
+        background_color: '#1e1b2e',
+        display: 'standalone',
+        lang: 'ko',
+        icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }],
+      },
+      workbox: {
+        // Phaser 번들이 기본 2MB 제한을 넘는다.
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+      },
+    }),
+  ],
+  build: {
+    chunkSizeWarningLimit: 1500,
+    rollupOptions: {
+      output: { manualChunks: { phaser: ['phaser'], firebase: ['firebase/app', 'firebase/auth', 'firebase/firestore', 'firebase/database', 'firebase/functions'] } },
+    },
+  },
+  server: { port: 5173 },
+});

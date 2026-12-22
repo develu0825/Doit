@@ -1,0 +1,9 @@
+node_modules/
+dist/
+functions/lib/
+.emulator-data/
+*.log
+.DS_Store
+.env*.local
+.firebase/
+.claude/settings.local.json

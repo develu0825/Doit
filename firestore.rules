@@ -1,0 +1,28 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+
+    // 게임 진행 데이터(xp, 스탯, 코인 등)는 Cloud Functions(Admin SDK)만 쓴다.
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+    match /classes/{classId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.memberUids;
+      allow write: if false;
+    }
+    match /sessions/{sid} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+    match /dailyStats/{id} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+    match /items/{itemId} {
+      allow read: if true;
+      allow write: if false;
+    }
+  }
+}
