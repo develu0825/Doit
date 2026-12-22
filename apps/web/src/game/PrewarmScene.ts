@@ -1,10 +1,8 @@
 import Phaser from 'phaser';
-import { buildFloor } from './world/cafe';
-import { chairRegistry, renderCafe } from './world/renderCafe';
 
 /**
- * 로딩 화면 동안 1·2층·회의룸·광장을 한 번씩 미리 그려 텍스처로 구워 둔다.
- * 그러면 층을 처음 오갈 때도 굽는 시간(0.2초 남짓) 없이 캐시에서 바로 꺼내 쓴다.
+ * 시작 씬. 예전엔 모든 층을 미리 구워 두었지만 층마다 GPU 메모리를 수십 MB 먹어서,
+ * 지금은 지금 있는 곳만 구워 둔다 (다른 곳으로 옮길 때는 로딩 화면이 굽는 시간을 가린다).
  */
 export class PrewarmScene extends Phaser.Scene {
   constructor() {
@@ -12,8 +10,6 @@ export class PrewarmScene extends Phaser.Scene {
   }
 
   create() {
-    for (const floor of [1, 3, 2, 0] as const) renderCafe(this, buildFloor(floor));
-    chairRegistry.clear();
     this.scene.start('World');
   }
 }

@@ -131,8 +131,8 @@ function renderShell(scene: Phaser.Scene, map: CafeMap, glow: GlowLayer) {
   const inPost = (c: number, r: number) => !!pit && !inPit(c, r) && c >= pit.c0 && c <= pit.c1 + 6 && r >= pit.r0 && r <= pit.r1 + 6;
   const post: Poly[] = [];
   // 마루는 Canvas 2D 로 평면에 그린 뒤 아이소 바닥면으로 한 번에 투영한다 (수천 개 다각형 대신 이미지 한 장)
-  const RES = 2;
-  const OUT = 2;
+  const RES = 1.5;
+  const OUT = 1.5;
   const floorKey = `floor-${map.floor}`;
   const floorCached = scene.textures.exists(floorKey); // 층마다 한 번만 그린다
   const cw = Math.ceil(FW * RES);

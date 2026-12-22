@@ -55,7 +55,19 @@ interface Placed {
 /** 층별로 구운 결과 (같은 순서로 다시 만들면 그대로 재사용) */
 const CACHE = new Map<string, Placed[]>();
 
-export function bakeStatic(scene: Phaser.Scene, cacheKey: string, quality = Math.min(2, (window.devicePixelRatio || 1) * 1.25)) {
+/**
+ * 지금 있는 곳 말고 다른 곳에서 구워 둔 텍스처를 버린다 (GPU 메모리: 4096² 한 장이 64MB).
+ * 다른 곳으로 옮길 때 다시 굽지만, 그동안은 로딩 화면이 가린다.
+ */
+export function evictBakedExcept(scene: Phaser.Scene, keepKey: string) {
+  for (const key of [...CACHE.keys()]) {
+    if (key === keepKey) continue;
+    for (const p of CACHE.get(key)!) if (scene.textures.exists(p.key)) scene.textures.remove(p.key);
+    CACHE.delete(key);
+  }
+}
+
+export function bakeStatic(scene: Phaser.Scene, cacheKey: string, quality = Math.min(1.5, (window.devicePixelRatio || 1) * 1.25)) {
   const list = (scene.children.list.slice() as Phaser.GameObjects.GameObject[]).filter(
     (o): o is Phaser.GameObjects.Graphics => o instanceof Phaser.GameObjects.Graphics && STATIC.has(o),
   );
@@ -80,10 +92,43 @@ export function bakeStatic(scene: Phaser.Scene, cacheKey: string, quality = Math
   let cy = 0;
   let rowH = 0;
   let atlasN = 0;
+  // 먼저 아틀라스에 들어갈 것들의 자리만 계산해서, 아틀라스를 필요한 높이만큼만 만든다 (빈 공간 = 낭비되는 GPU 메모리)
+  const atlasHeights: number[] = [];
+  {
+    let px = 0;
+    let py = 0;
+    let ph0 = 0;
+    let open = false;
+    for (const g of list) {
+      const b = BOUNDS.get(g);
+      if (!b) continue;
+      const w = b.maxX - b.minX + 4;
+      const h = b.maxY - b.minY + 4;
+      if (w > BIG || h > BIG) continue;
+      const pw = Math.ceil(w * quality) + 2;
+      const ph = Math.ceil(h * quality) + 2;
+      if (!open || px + pw > ATLAS) {
+        px = 0;
+        py += ph0;
+        ph0 = 0;
+      }
+      if (!open || py + ph > ATLAS) {
+        if (open) atlasHeights.push(py);
+        open = true;
+        px = 0;
+        py = 0;
+        ph0 = 0;
+      }
+      px += pw;
+      ph0 = Math.max(ph0, ph);
+    }
+    if (open) atlasHeights.push(py + ph0);
+  }
   const newAtlas = () => {
+    const h = Math.min(ATLAS, Math.ceil((atlasHeights[atlasN] ?? ATLAS) / 64) * 64);
     atlasKey = `bake-${cacheKey}-atlas-${atlasN++}`;
     if (scene.textures.exists(atlasKey)) scene.textures.remove(atlasKey);
-    atlas = scene.textures.addDynamicTexture(atlasKey, ATLAS, ATLAS)!;
+    atlas = scene.textures.addDynamicTexture(atlasKey, ATLAS, h)!;
     cx = 0;
     cy = 0;
     rowH = 0;

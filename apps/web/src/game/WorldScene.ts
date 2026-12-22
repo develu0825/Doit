@@ -3,6 +3,7 @@ import { UNIT, depthOf, fillPolys, screenToTile, project } from './iso';
 import { AvatarSprite, facingFromDelta } from './avatar/AvatarSprite';
 import { FACING_ANGLE, shownAct } from './avatar/model';
 import { CATS, CatSprite } from './CatSprite';
+import { evictBakedExcept } from './bake';
 import { setupInteractions } from './Interactions';
 import { findPath } from './path';
 import { buildFloor, isWorkFloor, type CafeMap, type Floor, type Portal } from './world/cafe';
@@ -75,6 +76,9 @@ export class WorldScene extends Phaser.Scene {
     this.seatItems = new Map();
     this.hoverSeat = null;
     this.map = buildFloor(useGameStore.getState().floor);
+    // 다른 곳에서 구워 둔 텍스처는 버린다 (GPU 메모리 절약). 지금 곳 것만 남긴다
+    evictBakedExcept(this, `floor${this.map.floor}`);
+    for (const f of [0, 1, 2, 3]) if (f !== this.map.floor && this.textures.exists(`floor-${f}`)) this.textures.remove(`floor-${f}`);
     renderCafe(this, this.map);
 
     // 카운터 뒤 바리스타 (1층만)
