@@ -59,11 +59,11 @@ async function freeLook() {
 }
 
 console.log('반 정하기 (어드민만)');
-await rejects(A.call('setUserClass', { uid: uidA, classId: 'cafe' }), 'permission-denied', '어드민 아니면 반 정하기 거부 (프로필 전)');
+await rejects(A.call('setUserClass', { uid: uidA, classId: 'cafe-2-3' }), 'permission-denied', '어드민 아니면 반 정하기 거부 (프로필 전)');
 await A.call('createProfile', { name: `Cheolsu${RUN}` });
 const uidB = B.auth.currentUser.uid;
 await B.call('createProfile', { name: `영희${RUN}` });
-const classId = 'cafe';
+const classId = 'cafe-2-3';
 assert.equal((await getDoc(doc(A.db, 'users', uidA))).data().classId, null, '새 사람은 반 없음 (광장만)');
 await rejects(B.call('setUserClass', { uid: uidB, classId: 'cafe-2-1' }), 'permission-denied', '어드민 아니면 자기 반도 못 정함');
 await rejects(B.call('startSession', { category: 'dev', title: 'x' }), 'failed-precondition', '반 없으면 작업 시작 거부');
@@ -121,7 +121,7 @@ assert.equal((await admin.doc(`looks/${lookKey(lookC)}`).get()).exists, false, '
 
 // 이 기능 전에 만든 계정(선점 문서 없음): 다른 요청을 할 때 대신 선점해 둔다
 const legacyName = `옛날${RUN}`;
-await admin.doc(`users/${uidD}`).set({ name: legacyName, appearance: lookC, classId: 'cafe', level: 1, xp: 0, coins: 0 });
+await admin.doc(`users/${uidD}`).set({ name: legacyName, appearance: lookC, classId: 'cafe-2-3', level: 1, xp: 0, coins: 0 });
 const lookD = await freeLook();
 await D.call('updateAppearance', { appearance: lookD });
 assert.equal((await admin.doc(`looks/${lookKey(lookD)}`).get()).get('uid'), uidD);

@@ -6,8 +6,6 @@ import type { DrinkId, LaptopId } from './desk';
 
 import type { CafeId } from './cafes';
 
-/** 예전에 모두가 쓰던 카페 id. 지금은 2학년 3반 카페 (cafes.ts CAFES). 호환용으로 남겨 둔다 */
-export const CAFE_ID = 'cafe';
 
 /** Cloud Functions callable 요청/응답 타입. 클라이언트와 서버가 같이 쓴다. */
 export interface Api {

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { CAFES, CAFE_ID, PLAZA_ROOM, cafeOf, isCafeId } from './index';
+import { CAFES, PLAZA_ROOM, cafeOf, isCafeId } from './index';
 
 describe('cafes', () => {
-  it('has four unique classes, 3반 keeps the old cafe id', () => {
+  it('has four unique classes with the same id convention', () => {
     expect(CAFES).toHaveLength(4);
     expect(new Set(CAFES.map((c) => c.id)).size).toBe(4);
-    expect(cafeOf(CAFE_ID)?.short).toBe('3반');
+    expect(cafeOf('cafe-2-3')?.short).toBe('3반');
+    expect(CAFES.map((c) => c.id)).toEqual(['cafe-2-1', 'cafe-2-2', 'cafe-2-3', 'cafe-2-4']);
     expect(CAFES.map((c) => c.short)).toEqual(['1반', '2반', '3반', '4반']);
   });
 
@@ -15,9 +16,9 @@ describe('cafes', () => {
   });
 
   it('validates ids', () => {
-    expect(isCafeId('cafe')).toBe(true);
+    expect(isCafeId('cafe-2-3')).toBe(true);
     expect(isCafeId('cafe-2-4')).toBe(true);
-    expect(isCafeId('cafe-2-3')).toBe(false);
+    expect(isCafeId('cafe')).toBe(false);
     expect(isCafeId('old-class')).toBe(false);
     expect(isCafeId(null)).toBe(false);
     expect(isCafeId(3)).toBe(false);

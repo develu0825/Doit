@@ -249,7 +249,7 @@ export function buildLounge(): CafeMap {
 export const PLAZA_CAFES: { cafe: string; short: string; side: 'col0' | 'row0'; span: [number, number]; door: [number, number] }[] = [
   { cafe: 'cafe-2-1', short: '1반', side: 'row0', span: [1.5, 9.5], door: [4.9, 6.3] },
   { cafe: 'cafe-2-2', short: '2반', side: 'row0', span: [12.5, 20.5], door: [15.9, 17.3] },
-  { cafe: 'cafe', short: '3반', side: 'col0', span: [1.5, 8.5], door: [4.4, 5.8] },
+  { cafe: 'cafe-2-3', short: '3반', side: 'col0', span: [1.5, 8.5], door: [4.4, 5.8] },
   { cafe: 'cafe-2-4', short: '4반', side: 'col0', span: [10.5, 16.5], door: [12.9, 14.3] },
 ];
 

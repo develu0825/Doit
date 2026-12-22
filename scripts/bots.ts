@@ -5,7 +5,7 @@ import { initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
 import { connectDatabaseEmulator, getDatabase, onDisconnect, ref, remove, set } from 'firebase/database';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
-import { CAFE_ID, CATEGORIES, randomAppearance, type Category } from '@doit/shared';
+import { CATEGORIES, randomAppearance, type Category } from '@doit/shared';
 import { buildCafe, buildLounge } from '../apps/web/src/game/world/cafe';
 
 const [countArg] = process.argv.slice(2);
@@ -54,7 +54,7 @@ async function spawn(i: number, sleeper = false): Promise<Bot> {
     }
   }
   // 반은 어드민이 정해 주는데, 봇은 개발용이라 에뮬레이터에 관리자 권한으로 바로 3반을 넣는다
-  const classId = CAFE_ID;
+  const classId = 'cafe-2-3';
   await fetch(`http://127.0.0.1:8080/v1/projects/${projectId}/databases/(default)/documents/users/${user.uid}?updateMask.fieldPaths=classId`, {
     method: 'PATCH',
     headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },

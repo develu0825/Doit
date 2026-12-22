@@ -3,6 +3,7 @@ import { UNIT as U, boxPolys, depthOf, fillPolys, shade, type Poly, type Pt } fr
 import { bakeStatic, markStatic } from '../bake';
 import { GlowLayer } from './glow';
 import { PLAZA_CAFES, type CafeMap, type Furniture } from './cafe';
+import { useAuthStore } from '../../stores/auth';
 
 /**
  * 광장: 반 카페 넷(건물)이 뒤를 둘러싸고, 가운데 크리스마스 트리, 벤치, 가로등, 눈 쌓인 돌바닥, 내리는 눈.
@@ -92,14 +93,14 @@ const SKY_TOP = P(0, 0, 262)[1];
 const FACADE: Record<string, { wall: number; trim: number; awning: number }> = {
   'cafe-2-1': { wall: 0xb5683f, trim: 0x6e3f27, awning: 0x2f5d4a },
   'cafe-2-2': { wall: 0x3f7f7a, trim: 0x24504c, awning: 0xc9a04a },
-  cafe: { wall: 0xc9a04a, trim: 0x7a5a24, awning: 0x9a3a2e },
+  'cafe-2-3': { wall: 0xc9a04a, trim: 0x7a5a24, awning: 0x9a3a2e },
   'cafe-2-4': { wall: 0x34466e, trim: 0x1f2b48, awning: 0xd9cbb0 },
 };
 /** 반마다 건물 높이·깊이 (조금씩 달라야 입체감이 산다) */
 const BLDG: Record<string, { h: number; depth: number }> = {
   'cafe-2-1': { h: 192, depth: 128 },
   'cafe-2-2': { h: 214, depth: 144 },
-  cafe: { h: 184, depth: 112 },
+  'cafe-2-3': { h: 184, depth: 112 },
   'cafe-2-4': { h: 202, depth: 136 },
 };
 
@@ -359,7 +360,7 @@ function cafeBuilding(
   signs: { x: number; y: number; text: string; color: string }[],
 ): Poly[] {
   const out: Poly[] = [];
-  const f = FACADE[cf.cafe] ?? FACADE.cafe!;
+  const f = FACADE[cf.cafe] ?? FACADE['cafe-2-3']!;
   const s = cf.side;
   const [a, b] = [cf.span[0] * U, cf.span[1] * U];
   const [d0, d1] = [cf.door[0] * U, cf.door[1] * U];
@@ -429,7 +430,7 @@ function cafeBuilding(
   sbox(out, s, mid - 46.5, -4, 152, 93, 4.5, 1.6, SNOW);
   {
     const [sx, sy] = wp(s, mid, -3.8, 138);
-    signs.push({ x: sx, y: sy, text: `2학년 ${cf.short}`, color: cf.cafe === 'cafe' ? '#ffd59a' : '#f1e6d2' });
+    signs.push({ x: sx, y: sy, text: `2학년 ${cf.short}`, color: cf.cafe === useAuthStore.getState().profile?.classId ? '#ffd59a' : '#f1e6d2' });
     glow.fillStyle(0xffd59a, 0.09).fillEllipse(sx, sy - 2, 120, 34);
   }
   // 위층 창 (지붕까지 여유가 있으면)
