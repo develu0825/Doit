@@ -3,7 +3,7 @@
   "productName": "Doit 도우미",
   "version": "0.1.0",
   "identifier": "app.doit.helper",
-  "build": { "frontendDist": "../dist" },
+  "build": { "frontendDist": "../web" },
   "app": {
     "windows": [],
     "security": { "csp": null }
