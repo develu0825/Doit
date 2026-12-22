@@ -7,3 +7,4 @@ functions/lib/
 .env*.local
 .firebase/
 .claude/settings.local.json
+.bots.mjs

@@ -5,6 +5,8 @@ import { findPath } from './path';
 import { buildSeoul, MAP_COLS, MAP_ROWS, type Seat, type WorldMap } from './world/map';
 import { renderWorld } from './world/render';
 import { gameEvents, useGameStore } from '../stores/game';
+import { useRoomStore } from '../stores/room';
+import { bubbleFor, type PresenceState } from '../multiplayer/presence';
 
 const SPEED = 3.4; // 타일/초
 const SEAT_REACH = 1.6;
@@ -22,6 +24,9 @@ export class WorldScene extends Phaser.Scene {
   private seatMarker!: Phaser.GameObjects.Graphics;
   private lastPublish = 0;
   private unsub: (() => void)[] = [];
+  /** 다른 친구들 캐릭터 */
+  private remotes = new Map<string, { sprite: AvatarSprite; state: PresenceState; lookKey: string }>();
+  private lastBubble = 0;
 
   constructor() {
     super('World');
@@ -51,17 +56,23 @@ export class WorldScene extends Phaser.Scene {
     this.keys.e.on('down', () => this.sitNear());
 
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onClick(p.worldX, p.worldY));
-    this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => {
-      cam.setZoom(Phaser.Math.Clamp(cam.zoom * (dy > 0 ? 0.9 : 1.1), 0.6, 2.4));
-    });
+    const zoomBy = (f: number) => cam.setZoom(Phaser.Math.Clamp(cam.zoom * f, 0.5, 2.4));
+    this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => zoomBy(Math.exp(-dy * 0.002)));
+    kb.on('keydown-MINUS', () => zoomBy(0.85));
+    kb.on('keydown-PLUS', () => zoomBy(1.18));
+    kb.on('keydown-EQUALS', () => zoomBy(1.18));
 
     // React 상태 구독
     this.unsub.push(
       useGameStore.subscribe((s, prev) => {
         if (s.appearance !== prev.appearance || s.name !== prev.name) this.player.setLook(s.appearance, s.name);
         if (s.locked && !prev.locked && !this.seat) this.goToNearestSeat();
+        if (s.myBubble !== prev.myBubble) this.player.setBubble(s.myBubble);
       }),
+      useRoomStore.subscribe((s) => this.syncRemotes(s.others)),
     );
+    this.syncRemotes(useRoomStore.getState().others);
+    this.player.setBubble(st.myBubble);
     const onSit = () => this.sitNear();
     const onGoSeat = () => this.goToNearestSeat();
     gameEvents.on('sit', onSit);
@@ -110,8 +121,9 @@ export class WorldScene extends Phaser.Scene {
     }
 
     this.player.tick(delta);
+    this.updateRemotes(delta);
     this.updateSeatHint();
-    if (time - this.lastPublish > 200) this.publish();
+    if (time - this.lastPublish > 150) this.publish();
   }
 
   // ── 이동 ────────────────────────────────────────────────
@@ -181,7 +193,7 @@ export class WorldScene extends Phaser.Scene {
         const [dc, dr] = { pc: [1, 0], pr: [0, 1], nc: [-1, 0], nr: [0, -1] }[s.facing];
         return s.col + dc! === goal.col && s.row + dr! === goal.row;
       });
-    if (seat) {
+    if (seat && !this.takenSeats().has(seat.id)) {
       this.walkTo({ col: seat.col, row: seat.row }, seat);
       return;
     }
@@ -192,7 +204,9 @@ export class WorldScene extends Phaser.Scene {
   private nearestSeat(maxDist = Infinity): Seat | null {
     let best: Seat | null = null;
     let bd = maxDist;
+    const taken = this.takenSeats();
     for (const s of this.map.seats) {
+      if (taken.has(s.id)) continue;
       const d = Math.hypot(s.col + 0.5 - this.player.col, s.row + 0.5 - this.player.row);
       if (d < bd) {
         bd = d;
@@ -248,8 +262,66 @@ export class WorldScene extends Phaser.Scene {
     const row = Math.floor(this.player.row);
     const prev = useGameStore.getState();
     const seatId = this.seat?.id ?? null;
+    const pos = { col: this.player.col, row: this.player.row, facing: this.player.facing, pose: this.player.pose };
+    const moved =
+      Math.abs(prev.pos.col - pos.col) > 0.01 || Math.abs(prev.pos.row - pos.row) > 0.01 || prev.pos.facing !== pos.facing || prev.pos.pose !== pos.pose;
+    if (moved) useGameStore.setState({ pos });
     if (!force && prev.player.col === col && prev.player.row === row && prev.seatId === seatId) return;
     useGameStore.setState({ player: { col, row }, seatId, zone: this.seat?.zone ?? this.zoneAt(col, row) });
+  }
+
+  // ── 멀티플레이 ──────────────────────────────────────────
+  private takenSeats(): Set<string> {
+    const set = new Set<string>();
+    for (const r of this.remotes.values()) if (r.state.seatId) set.add(r.state.seatId);
+    return set;
+  }
+
+  private syncRemotes(others: Record<string, PresenceState>) {
+    for (const [uid, r] of this.remotes) {
+      if (!others[uid]) {
+        r.sprite.destroy();
+        this.remotes.delete(uid);
+      }
+    }
+    for (const [uid, state] of Object.entries(others)) {
+      const lookKey = JSON.stringify(state.appearance) + state.name;
+      const r = this.remotes.get(uid);
+      if (!r) {
+        const sprite = new AvatarSprite(this, state.appearance, state.name);
+        sprite.setTilePos(state.col, state.row);
+        sprite.setPose(state.pose, state.facing);
+        this.remotes.set(uid, { sprite, state, lookKey });
+      } else {
+        if (r.lookKey !== lookKey) r.sprite.setLook(state.appearance, state.name);
+        r.state = state;
+        r.lookKey = lookKey;
+      }
+    }
+    // 내가 가려던 자리를 누가 먼저 앉았으면 포기
+    if (this.pendingSeat && this.takenSeats().has(this.pendingSeat.id)) {
+      this.pendingSeat = null;
+      if (useGameStore.getState().locked) this.goToNearestSeat();
+    }
+  }
+
+  /** 받은 위치로 부드럽게 따라간다 (네트워크 200ms 간격 보간) */
+  private updateRemotes(delta: number) {
+    const k = 1 - Math.exp(-delta / 90);
+    const now = Date.now();
+    const refreshBubble = now - this.lastBubble > 500;
+    if (refreshBubble) this.lastBubble = now;
+    for (const { sprite, state } of this.remotes.values()) {
+      const dc = state.col - sprite.col;
+      const dr = state.row - sprite.row;
+      const far = Math.hypot(dc, dr) > 4;
+      if (far || state.pose === 'sit') sprite.setTilePos(state.col, state.row);
+      else sprite.setTilePos(sprite.col + dc * k, sprite.row + dr * k);
+      const moving = Math.hypot(dc, dr) > 0.03;
+      sprite.setPose(state.pose === 'sit' ? 'sit' : moving || state.pose === 'walk' ? 'walk' : 'stand', state.facing);
+      sprite.tick(delta);
+      if (refreshBubble) sprite.setBubble(bubbleFor(state, now));
+    }
   }
 
   private zoneAt(col: number, row: number): string | null {

@@ -1,5 +1,6 @@
 import { gameEvents, useGameStore } from '../../stores/game';
 import { useStudyStore } from '../../stores/study';
+import { EMOTES } from '../../multiplayer/presence';
 
 export function SeatHint() {
   const near = useGameStore((s) => s.nearSeatId);
@@ -19,7 +20,19 @@ export function SeatHint() {
 export function ControlsHint() {
   return (
     <div className="pointer-events-none absolute bottom-3 left-3 hidden text-[10px] leading-4 text-white/80 drop-shadow-[1px_1px_0_#000] md:block">
-      WASD · 방향키 이동 &nbsp;|&nbsp; 클릭 이동 &nbsp;|&nbsp; E 앉기 &nbsp;|&nbsp; 휠 확대
+      WASD · 방향키 이동 &nbsp;|&nbsp; 클릭 이동 &nbsp;|&nbsp; E 앉기 &nbsp;|&nbsp; C 캐릭터 &nbsp;|&nbsp; 1~6 이모트 &nbsp;|&nbsp; 휠 · −/＋ 확대
+    </div>
+  );
+}
+
+export function EmoteBar({ onEmote }: { onEmote: (e: string) => void }) {
+  return (
+    <div className="rpg-window pointer-events-auto absolute bottom-9 left-3 flex gap-1 p-1.5">
+      {EMOTES.map((e, i) => (
+        <button key={e} onClick={() => onEmote(e)} className="rpg-slot h-9 w-9 justify-center p-0 text-lg" title={`${i + 1}`}>
+          {e}
+        </button>
+      ))}
     </div>
   );
 }

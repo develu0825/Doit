@@ -3,6 +3,8 @@ import { normalizeAppearance } from '@doit/shared';
 import { PhaserGame } from './game/PhaserGame';
 import { useAuthBootstrap } from './hooks/useAuthBootstrap';
 import { useStudySession } from './hooks/useStudySession';
+import { useMyBubble, usePresence } from './hooks/usePresence';
+import { EMOTES, type PresenceState } from './multiplayer/presence';
 import { useAuthStore } from './stores/auth';
 import { useGameStore } from './stores/game';
 import { useStudyStore } from './stores/study';
@@ -10,7 +12,7 @@ import { Banners } from './ui/hud/Banners';
 import { CharacterWindow } from './ui/hud/CharacterWindow';
 import { ClassPanel } from './ui/hud/ClassPanel';
 import { FocusCheckModal } from './ui/hud/FocusCheckModal';
-import { ControlsHint, SeatHint } from './ui/hud/Hints';
+import { ControlsHint, EmoteBar, SeatHint } from './ui/hud/Hints';
 import { Minimap } from './ui/hud/Minimap';
 import { PlayerPlate } from './ui/hud/PlayerPlate';
 import { SessionResult } from './ui/hud/SessionResult';
@@ -46,12 +48,18 @@ function MainScreen() {
   useStudySession();
   useSyncGame();
   const [charOpen, setCharOpen] = useState(false);
+  const [emote, setEmote] = useState<PresenceState['emote']>(null);
+  usePresence(emote);
+  useMyBubble(emote);
+  const sendEmote = (e: string) => setEmote({ e, at: Date.now() });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return;
       if (e.key === 'c' || e.key === 'C') setCharOpen((o) => !o);
       if (e.key === 'Escape') setCharOpen(false);
+      const n = Number(e.key);
+      if (n >= 1 && n <= EMOTES.length) sendEmote(EMOTES[n - 1]!);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -73,6 +81,7 @@ function MainScreen() {
         </div>
         <SeatHint />
         <ControlsHint />
+        <EmoteBar onEmote={sendEmote} />
         <Banners />
         <FocusCheckModal />
         <SessionResult />

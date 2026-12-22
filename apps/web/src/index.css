@@ -22,6 +22,7 @@ body,
   -webkit-font-smoothing: none;
 }
 
+@layer components {
 /* ── 창: 금테 3겹 프레임 ─────────────────────────────── */
 .rpg-window {
   position: relative;
@@ -198,6 +199,8 @@ body,
     -1px -1px 0 #3b2a14,
     1px -1px 0 #3b2a14,
     -1px 1px 0 #3b2a14;
+}
+
 }
 
 @keyframes rpg-pop {
