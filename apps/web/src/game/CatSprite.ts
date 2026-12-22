@@ -74,7 +74,7 @@ export class CatSprite extends Phaser.GameObjects.Container {
     this.spots = [];
     for (let r = def.area.r0; r <= def.area.r1; r++)
       for (let c = def.area.c0; c <= def.area.c1; c++)
-        if (map.blocked[r]?.[c] === false && !seatTiles.has(`${c},${r}`)) this.spots.push({ col: c + 0.5, row: r + 0.5 });
+        if (map.blocked[r]?.[c] === false && !seatTiles.has(`${c},${r}`) && !this.hiddenAt(c, r)) this.spots.push({ col: c + 0.5, row: r + 0.5 });
     this.seed = idSeed(def.id);
     const shadow = scene.add.ellipse(0, 1, 24, 11, 0x000000, 0.14);
     // 실제 비율보다 조금 크게 그려야 카페 전체 화면에서 알아볼 수 있다
@@ -111,7 +111,16 @@ export class CatSprite extends Phaser.GameObjects.Container {
   }
 
   private isFloorFree(c: number, r: number) {
-    return this.map.blocked[r]?.[c] === false && !this.map.seats.some((s) => s.col === c && s.row === r);
+    return this.map.blocked[r]?.[c] === false && !this.map.seats.some((s) => s.col === c && s.row === r) && !this.hiddenAt(c, r);
+  }
+
+  /**
+   * 카메라 쪽(+col, +row, 대각선) 칸에 가구·화분 같은 막힌 물건이 있으면 그 뒤에 가려진다.
+   * 고양이는 작아서 거의 다 가려지니 이런 칸에는 앉거나 자지 않는다 (지나가는 건 괜찮음)
+   */
+  private hiddenAt(c: number, r: number) {
+    const b = this.map.blocked;
+    return b[r]?.[c + 1] === true || b[r + 1]?.[c] === true || b[r + 1]?.[c + 1] === true;
   }
 
   /** 이번 구간 목적지: 가끔은 자는 사람 바로 옆 빈 바닥, 아니면 구역 안 아무 곳 (자는 고양이 자리는 피함) */
