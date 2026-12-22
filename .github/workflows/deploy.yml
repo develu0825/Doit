@@ -1,0 +1,47 @@
+name: Deploy
+
+# main 에 push 하면 Firebase 에 자동 배포한다.
+# 연결 전(FIREBASE_PROJECT_ID 변수가 없을 때)에는 검사만 하고 배포는 건너뛴다. 연결: DEPLOY.md
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  deploy:
+    needs: check
+    if: vars.FIREBASE_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    env:
+      FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+      PROJECT: ${{ vars.FIREBASE_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: 웹 설정 받기
+        run: node scripts/web-env.mjs "$PROJECT"
+      - run: npm run build
+      - name: 배포 (화면, 서버 함수, DB 규칙·인덱스)
+        run: npx firebase deploy --project "$PROJECT" --only hosting,functions,firestore,database --force --non-interactive
+      - name: 주소
+        run: echo "https://$PROJECT.web.app" >> "$GITHUB_STEP_SUMMARY"

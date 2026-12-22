@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "창이 없어서 프런트엔드 권한은 필요 없다",
+  "windows": [],
+  "permissions": []
+}

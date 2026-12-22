@@ -1,0 +1,52 @@
+name: Desktop
+
+# desktop-v* 태그를 올리면 데스크톱 도우미 설치 파일(맥·윈도우)을 만들어 GitHub Release 에 올린다.
+# 예: git tag desktop-v0.1.0 && git push origin desktop-v0.1.0
+on:
+  push:
+    tags: ['desktop-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            args: --target universal-apple-darwin
+          - os: windows-latest
+            args: ''
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+      - run: npm ci
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: desktop
+          tauriScript: npx tauri
+          args: ${{ matrix.args }}
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'desktop-latest' }}
+          releaseName: 'Doit 도우미 ${{ github.ref_name }}'
+          releaseBody: |
+            지금 쓰는 앱이 작업인지 딴짓인지 Doit 에 알려 주는 작은 트레이 앱이에요.
+            - 맥: `.dmg` 를 받아 Applications 로 옮기고, 처음 열 때는 우클릭 → 열기 (서명 안 된 앱이라 한 번 확인이 필요해요)
+            - 윈도우: `-setup.exe` 를 받아 설치 (SmartScreen 이 뜨면 추가 정보 → 실행)
+            앱 이름은 내 컴퓨터 밖으로 나가지 않고, 종류(작업/딴짓/기타)만 Doit 탭에 전달돼요.
+          releaseDraft: false
+          prerelease: false

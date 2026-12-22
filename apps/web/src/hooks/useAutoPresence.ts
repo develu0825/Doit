@@ -4,7 +4,7 @@ import { FACING_ANGLE } from '../game/avatar/model';
 import type { Seat } from '../game/world/types';
 import { call } from '../firebase/api';
 import { gameEvents, useGameStore } from '../stores/game';
-import { useAutoStore, type ExtCategory } from '../stores/auto';
+import { useAutoStore, type DeskCategory, type ExtCategory } from '../stores/auto';
 import { useRoomStore } from '../stores/room';
 import { useStudyStore } from '../stores/study';
 import { studyAction } from './useStudySession';
@@ -34,13 +34,16 @@ export function useAutoPresence() {
     let pending: Want | null = null;
 
     const want = (): { w: Want; after: number } => {
-      const { idle, ext } = useAutoStore.getState();
+      const { idle, ext, desk } = useAutoStore.getState();
       const hidden = document.visibilityState === 'hidden';
       const working = useStudyStore.getState().session?.status === 'active';
+      // 데스크톱 도우미가 앱을 알려 주면 그걸 쓰고, 브라우저가 앞이면 탭 종류(확장 프로그램)를 쓴다
+      const cat = desk && desk !== 'browser' ? desk : ext;
       if (idle) return { w: 'sleep', after: 0 };
-      if (ext === 'play') return { w: 'sleep', after: PLAY_AFTER_MS };
+      if (cat === 'play') return { w: 'sleep', after: PLAY_AFTER_MS };
+      // 작업 앱(IDE 등)이 앞에 있으면 Doit 탭이 뒤에 보이고 있어도 작업으로 친다
+      if (cat === 'work' && !working && (hidden || desk === 'work')) return { w: 'work', after: WORK_AFTER_MS };
       if (!hidden) return { w: 'here', after: 0 };
-      if (ext === 'work' && !working) return { w: 'work', after: WORK_AFTER_MS };
       if (working) return { w: 'keep', after: 0 };
       return { w: 'sleep', after: AWAY_AFTER_MS };
     };
@@ -89,6 +92,7 @@ export function useAutoPresence() {
     // 작업이 끝나거나 멈추면(숨겨진 채로) 다시 따져 본다
     const offStudy = useStudyStore.subscribe((s, prev) => s.session?.status !== prev.session?.status && evaluate());
     const offExt = listenExtension();
+    const offDesk = listenDesktop();
     startIdleDetection();
     evaluate();
     return () => {
@@ -96,6 +100,7 @@ export function useAutoPresence() {
       offAuto();
       offStudy();
       offExt();
+      offDesk();
       stopIdle?.abort();
       stopIdle = null;
       if (timer) clearTimeout(timer);
@@ -134,6 +139,55 @@ function listenExtension() {
   // 페이지가 늦게 떴을 때를 위해 지금 상태를 물어본다
   window.postMessage({ __doitPage: 1, ask: true }, location.origin);
   return () => window.removeEventListener('message', onMsg);
+}
+
+// ── 데스크톱 도우미 (127.0.0.1) ─────────────────────────
+const DESK_URL = 'http://127.0.0.1:47613';
+const DESK_CATS: DeskCategory[] = ['work', 'play', 'other', 'browser'];
+
+/**
+ * 도우미가 켜져 있으면 이벤트 스트림으로 받는다 (숨겨진 탭에서도 바로 온다).
+ * 꺼져 있으면 30초마다 조용히 다시 확인한다 (EventSource 의 3초 재시도로 콘솔을 어지럽히지 않게).
+ */
+function listenDesktop() {
+  let es: EventSource | null = null;
+  let probe: ReturnType<typeof setTimeout> | null = null;
+  let stopped = false;
+  const set = (desk: DeskCategory | null) => useAutoStore.getState().desk !== desk && useAutoStore.setState({ desk });
+  const tryConnect = async () => {
+    probe = null;
+    if (stopped) return;
+    const ok = await fetch(`${DESK_URL}/state`, { cache: 'no-store' })
+      .then((r) => r.ok)
+      .catch(() => false);
+    if (stopped) return;
+    if (!ok) {
+      probe = setTimeout(tryConnect, 30_000);
+      return;
+    }
+    es = new EventSource(`${DESK_URL}/events`);
+    es.onmessage = (e) => {
+      try {
+        const cat = JSON.parse(e.data).cat as DeskCategory;
+        if (DESK_CATS.includes(cat)) set(cat);
+      } catch {
+        /* 무시 */
+      }
+    };
+    es.onerror = () => {
+      es?.close();
+      es = null;
+      set(null);
+      if (!stopped) probe = setTimeout(tryConnect, 30_000);
+    };
+  };
+  tryConnect();
+  return () => {
+    stopped = true;
+    es?.close();
+    if (probe) clearTimeout(probe);
+    set(null);
+  };
 }
 
 // ── 컴퓨터 자리 비움 (Idle Detection API) ─────────────────
