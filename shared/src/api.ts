@@ -8,7 +8,10 @@ export const CAFE_ID = 'cafe';
 
 /** Cloud Functions callable 요청/응답 타입. 클라이언트와 서버가 같이 쓴다. */
 export interface Api {
+  /** 새 프로필 만들기 또는 이름 바꾸기. 닉네임·외형은 다른 사람과 겹치면 already-exists */
   createProfile: { req: { name: string; appearance?: Appearance }; res: { ok: true } };
+  /** 외형 바꾸기. 다른 사람과 6가지가 모두 같으면 already-exists */
+  updateAppearance: { req: { appearance: Appearance }; res: { ok: true } };
   /** 예전에 다른 반에 있던 계정을 카페로 옮긴다 */
   enterCafe: { req: Record<string, never>; res: { classId: string } };
   startSession: { req: { category: Category; title: string }; res: { sessionId: string } };

@@ -4,20 +4,10 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
 
     // 게임 진행 데이터(xp, 스탯, 코인 등)는 Cloud Functions(Admin SDK)만 쓴다.
-    function validIndex(v, n) { return v is int && v >= 0 && v < n; }
-    function validAppearance(a) {
-      return a.keys().hasOnly(['skin', 'hair', 'hairStyle', 'top', 'bottom', 'shoes'])
-        && validIndex(a.skin, 5) && validIndex(a.hair, 8) && validIndex(a.top, 8)
-        && validIndex(a.bottom, 8) && validIndex(a.shoes, 4)
-        && a.hairStyle in ['short', 'long', 'spiky', 'bob'];
-    }
-
+    // 닉네임·외형도 중복 검사(names, looks 선점) 때문에 서버만 바꾼다 (updateAppearance, createProfile).
     match /users/{uid} {
       allow read: if signedIn();
-      // 외형(appearance)만 본인이 직접 바꿀 수 있다. 나머지는 서버 전용.
-      allow update: if signedIn() && request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['appearance'])
-        && validAppearance(request.resource.data.appearance);
+      allow write: if false;
     }
     match /classes/{classId} {
       allow read: if signedIn() && request.auth.uid in resource.data.memberUids;
@@ -31,7 +21,7 @@ service cloud.firestore {
       allow read: if signedIn();
       allow write: if false;
     }
-    // inviteCodes, sessionSecrets 는 규칙이 없으므로 클라이언트 접근 불가 (서버 전용).
+    // inviteCodes, sessionSecrets, names, looks 는 규칙이 없으므로 클라이언트 접근 불가 (서버 전용).
     match /items/{itemId} {
       allow read: if true;
       allow write: if false;

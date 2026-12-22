@@ -37,14 +37,31 @@ async function rejects(promise, code, label) {
 
 const A = client('a');
 const B = client('b');
-await signInAnonymously(A.auth);
-await signInAnonymously(B.auth);
+const C = client('c');
+const D = client('d');
+for (const c of [A, B, C, D]) await signInAnonymously(c.auth);
 const uidA = A.auth.currentUser.uid;
+const uidC = C.auth.currentUser.uid;
+const uidD = D.auth.currentUser.uid;
+
+// 닉네임은 전체에서 겹칠 수 없으므로 실행마다 다른 이름을 쓴다 (에뮬레이터 데이터를 재사용해도 통과하도록).
+const RUN = Date.now().toString(36).slice(-4);
+// looks/{key} 와 같은 형식 (shared/src/unique.ts appearanceKey)
+const lookKey = (a) => `${a.skin}-${a.hair}-${a.hairStyle}-${a.top}-${a.bottom}-${a.shoes}`;
+const STYLES = ['short', 'long', 'spiky', 'bob'];
+/** 아직 아무도 안 쓰는 외형 */
+async function freeLook() {
+  const pick = (n) => Math.floor(Math.random() * n);
+  for (;;) {
+    const a = { skin: pick(5), hair: pick(8), hairStyle: STYLES[pick(4)], top: pick(8), bottom: pick(8), shoes: pick(4) };
+    if (!(await admin.doc(`looks/${lookKey(a)}`).get()).exists) return a;
+  }
+}
 
 console.log('카페 입장 (반 없이 모두 한 곳)');
 await rejects(A.call('enterCafe', {}), 'failed-precondition', '프로필 없이 입장 거부');
-await A.call('createProfile', { name: '철수' });
-await B.call('createProfile', { name: '영희' });
+await A.call('createProfile', { name: `Cheolsu${RUN}` });
+await B.call('createProfile', { name: `영희${RUN}` });
 const classId = 'cafe';
 assert.equal((await getDoc(doc(A.db, 'users', uidA))).data().classId, classId);
 // 예전 반에 있던 계정도 카페로 옮겨진다
@@ -52,7 +69,50 @@ await admin.doc(`users/${B.auth.currentUser.uid}`).update({ classId: 'old-class'
 assert.equal((await B.call('enterCafe', {})).classId, classId);
 const cls = (await getDoc(doc(B.db, 'classes', classId))).data();
 assert.ok(cls.memberUids.includes(uidA) && cls.memberUids.includes(B.auth.currentUser.uid));
-console.log('  2명 모두 카페에 입장'); 
+console.log('  2명 모두 카페에 입장');
+
+console.log('닉네임·외형 중복 금지');
+const lookA = (await admin.doc(`users/${uidA}`).get()).get('appearance');
+assert.equal((await admin.doc(`looks/${lookKey(lookA)}`).get()).get('uid'), uidA, '외형을 안 고르면 빈 랜덤 외형을 선점');
+await rejects(C.call('createProfile', { name: ` CHEOL SU${RUN.toUpperCase()}` }), 'already-exists', '대소문자·띄어쓰기만 다른 닉네임 거부');
+await rejects(C.call('createProfile', { name: '\u200B\u200B' }), 'invalid-argument', '보이지 않는 글자만 있는 닉네임 거부');
+await rejects(C.call('createProfile', { name: `민수${RUN}`, appearance: lookA }), 'already-exists', '남과 똑같은 외형 거부');
+await rejects(C.call('createProfile', { name: `민수${RUN}`, appearance: { ...lookA, hair: 99 } }), 'invalid-argument', '잘못된 외형 값 거부');
+assert.equal((await admin.doc(`users/${uidC}`).get()).exists, false, '거부되면 프로필도 안 생김');
+const lookC = await freeLook();
+await C.call('createProfile', { name: `민수${RUN}`, appearance: lookC });
+console.log('  다른 이름·외형이면 생성');
+
+// 외형 바꾸기: 새 외형을 선점하고 예전 외형은 풀어 준다
+const newA = await freeLook();
+await A.call('updateAppearance', { appearance: newA });
+assert.equal(lookKey((await admin.doc(`users/${uidA}`).get()).get('appearance')), lookKey(newA));
+assert.equal((await admin.doc(`looks/${lookKey(lookA)}`).get()).exists, false, '예전 외형 선점 해제');
+console.log('  updateAppearance 로 외형 변경');
+await C.call('updateAppearance', { appearance: lookA });
+assert.equal(lookKey((await admin.doc(`users/${uidC}`).get()).get('appearance')), lookKey(lookA));
+console.log('  풀린 외형은 다른 사람이 쓸 수 있음');
+await rejects(A.call('updateAppearance', { appearance: lookA }), 'already-exists', '남이 쓰는 외형으로 변경 거부');
+await rejects(A.call('updateAppearance', { appearance: { ...newA, hairStyle: 'mohawk' } }), 'invalid-argument', '잘못된 외형 값으로 변경 거부');
+assert.equal((await admin.doc(`looks/${lookKey(lookC)}`).get()).exists, false, 'C 의 예전 외형도 풀림');
+
+// 이 기능 전에 만든 계정(선점 문서 없음): 다른 요청을 할 때 대신 선점해 둔다
+const legacyName = `옛날${RUN}`;
+await admin.doc(`users/${uidD}`).set({ name: legacyName, appearance: lookC, classId: 'cafe', level: 1, xp: 0, coins: 0 });
+const lookD = await freeLook();
+await D.call('updateAppearance', { appearance: lookD });
+assert.equal((await admin.doc(`looks/${lookKey(lookD)}`).get()).get('uid'), uidD);
+await rejects(C.call('createProfile', { name: legacyName }), 'already-exists', '예전 계정 닉네임도 보충 선점');
+console.log('  예전 계정은 외형을 바꿀 때 닉네임도 선점');
+
+// 이름 바꾸기: 예전 이름은 풀린다
+await C.call('createProfile', { name: `영수${RUN}` });
+await D.call('createProfile', { name: `민수${RUN}` });
+assert.equal((await admin.doc(`users/${uidD}`).get()).get('name'), `민수${RUN}`);
+await rejects(C.call('createProfile', { name: `민수${RUN}` }), 'already-exists', '바꾼 새 이름도 선점');
+await C.call('createProfile', { name: legacyName });
+assert.equal((await admin.doc(`users/${uidC}`).get()).get('name'), legacyName);
+console.log('  이름 바꾸면 예전 이름은 다른 사람이 쓸 수 있음');
 
 console.log('작업 세션');
 await rejects(A.call('startSession', { category: 'gaming', title: 'x' }), 'invalid-argument', '없는 작업 종류 거부');
@@ -149,12 +209,12 @@ await rejects(setDoc(doc(A.db, 'users', uidA), { coins: 99999 }, { merge: true }
 
 console.log('보안 규칙');
 await rejects(setDoc(doc(A.db, 'users', uidA), { xp: 99999 }, { merge: true }), 'permission-denied', '클라이언트 xp 수정 거부');
-const look = { skin: 1, hair: 2, hairStyle: 'bob', top: 3, bottom: 4, shoes: 1 };
-await setDoc(doc(A.db, 'users', uidA), { appearance: look }, { merge: true });
-assert.equal((await admin.doc(`users/${uidA}`).get()).get('appearance').hairStyle, 'bob');
-console.log('  본인 외형 변경 허용');
-await rejects(setDoc(doc(A.db, 'users', uidA), { appearance: { ...look, hair: 99 } }, { merge: true }), 'permission-denied', '잘못된 외형 값 거부');
+const look = await freeLook();
+await rejects(setDoc(doc(A.db, 'users', uidA), { appearance: look }, { merge: true }), 'permission-denied', '본인 외형도 직접 변경 거부 (updateAppearance 만)');
+await rejects(setDoc(doc(A.db, 'users', uidA), { name: '아무개' }, { merge: true }), 'permission-denied', '닉네임 직접 변경 거부');
 await rejects(setDoc(doc(B.db, 'users', uidA), { appearance: look }, { merge: true }), 'permission-denied', '남의 외형 변경 거부');
+await rejects(getDoc(doc(A.db, 'looks', lookKey(newA))), 'permission-denied', '외형 선점 문서 읽기 거부');
+await rejects(setDoc(doc(A.db, 'names', 'anything'), { uid: uidA }), 'permission-denied', '닉네임 선점 문서 쓰기 거부');
 await rejects(getDoc(doc(A.db, 'sessionSecrets', sessionId)), 'permission-denied', '집중 체크 시각 읽기 거부');
 await rejects(getDoc(doc(B.db, 'sessions', sessionId)), 'permission-denied', '남의 세션 읽기 거부');
 await rejects(getDoc(doc(A.db, 'inviteCodes', 'ANY123')), 'permission-denied', '서버 전용 컬렉션 읽기 거부');

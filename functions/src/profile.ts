@@ -1,17 +1,120 @@
-import { FieldValue } from 'firebase-admin/firestore';
-import { CAFE_ID, STATS, normalizeAppearance, randomAppearance } from '@doit/shared';
+import { FieldValue, type DocumentSnapshot, type Transaction } from 'firebase-admin/firestore';
+import {
+  CAFE_ID,
+  STATS,
+  appearanceKey,
+  nicknameKey,
+  normalizeAppearance,
+  randomAppearance,
+  type Appearance,
+} from '@doit/shared';
 import { callable, db, HttpsError, requireString } from './util';
+
+/*
+ * 닉네임과 외형(기본 6가지)은 다른 사람과 겹칠 수 없다.
+ * names/{nicknameKey}, looks/{appearanceKey} 문서에 { uid } 를 적어 "선점"하고,
+ * 이 컬렉션들은 규칙이 없어서 서버(Admin SDK)만 읽고 쓴다.
+ * 이 기능 전에 만든 계정은 선점 문서가 없으므로, 그 사람이 createProfile/updateAppearance 를
+ * 부를 때 비어 있으면 대신 채워 둔다 (이미 남이 가졌으면 건너뛴다).
+ */
+
+const NAME_TAKEN = '이미 쓰는 닉네임이에요.';
+const LOOK_TAKEN = '같은 외형을 쓰는 사람이 있어요. 하나라도 바꿔 주세요.';
+
+const nameRef = (key: string) => db().doc(`names/${key}`);
+const lookRef = (key: string) => db().doc(`looks/${key}`);
+const claimData = (uid: string) => ({ uid, at: FieldValue.serverTimestamp() });
+const ownedBy = (snap: DocumentSnapshot, uid: string) => snap.exists && snap.get('uid') === uid;
+const takenByOther = (snap: DocumentSnapshot, uid: string) => snap.exists && snap.get('uid') !== uid;
+
+/** 외형 값 검사. 범위를 벗어난 값은 보정하지 않고 거부한다. */
+function requireAppearance(v: unknown): Appearance {
+  if (!v || typeof v !== 'object') throw new HttpsError('invalid-argument', '외형 값이 필요해요.');
+  const raw = v as Record<string, unknown>;
+  const a = normalizeAppearance(raw as Partial<Appearance>);
+  for (const k of Object.keys(a) as (keyof Appearance)[]) {
+    if (raw[k] !== a[k]) throw new HttpsError('invalid-argument', '외형 값이 올바르지 않아요.');
+  }
+  return a;
+}
+
+type Write = (tx: Transaction) => void;
+const noop: Write = () => {};
+
+/**
+ * 외형 선점 계획. 트랜잭션 규칙상 읽기를 먼저 다 하고, 쓰기는 돌려준 함수로 나중에 한다.
+ * wanted 가 있으면 새 외형을 선점하고(남이 가졌으면 거부) 예전 선점은 풀어 준다.
+ * wanted 가 없으면 현재 외형 선점이 비어 있을 때만 채운다(예전 계정 보충).
+ */
+async function planLook(tx: Transaction, uid: string, current: unknown, wanted: Appearance | null): Promise<Write> {
+  const oldKey = current && typeof current === 'object' ? appearanceKey(current as Partial<Appearance>) : null;
+  if (!wanted) {
+    if (!oldKey) return noop;
+    const snap = await tx.get(lookRef(oldKey));
+    return snap.exists ? noop : (t) => t.set(lookRef(oldKey), claimData(uid));
+  }
+  const newKey = appearanceKey(wanted);
+  const newSnap = await tx.get(lookRef(newKey));
+  if (takenByOther(newSnap, uid)) throw new HttpsError('already-exists', LOOK_TAKEN);
+  const oldSnap = oldKey && oldKey !== newKey ? await tx.get(lookRef(oldKey)) : null;
+  return (t) => {
+    t.set(lookRef(newKey), claimData(uid));
+    if (oldSnap && ownedBy(oldSnap, uid)) t.delete(oldSnap.ref);
+  };
+}
+
+/** 예전 계정 보충: 현재 닉네임 선점이 비어 있으면 채운다. */
+async function planNameBackfill(tx: Transaction, uid: string, current: unknown): Promise<Write> {
+  const key = typeof current === 'string' ? nicknameKey(current) : '';
+  if (!key) return noop;
+  const snap = await tx.get(nameRef(key));
+  return snap.exists ? noop : (t) => t.set(nameRef(key), claimData(uid));
+}
+
+/** 아무도 안 쓰는 랜덤 외형. 경우의 수가 4만 개 넘게 있어서 몇 번이면 찾는다. */
+async function freeRandomLook(tx: Transaction): Promise<Appearance> {
+  for (let i = 0; i < 20; i++) {
+    const a = randomAppearance();
+    if (!(await tx.get(lookRef(appearanceKey(a)))).exists) return a;
+  }
+  throw new HttpsError('resource-exhausted', '빈 외형을 찾지 못했어요. 외형을 직접 골라 주세요.');
+}
 
 export const createProfile = callable<'createProfile'>(async (data, uid) => {
   const name = requireString(data.name, '이름', 1, 12);
-  const appearance = data.appearance ? normalizeAppearance(data.appearance) : null;
+  const key = nicknameKey(name);
+  if (!key) throw new HttpsError('invalid-argument', '닉네임에 보이는 글자가 있어야 해요.');
+  const wanted = data.appearance ? requireAppearance(data.appearance) : null;
   const ref = db().doc(`users/${uid}`);
   await db().runTransaction(async (tx) => {
+    // 읽기
     const snap = await tx.get(ref);
+    const nameSnap = await tx.get(nameRef(key));
+    if (takenByOther(nameSnap, uid)) throw new HttpsError('already-exists', NAME_TAKEN);
+
     if (snap.exists) {
-      tx.update(ref, appearance ? { name, appearance } : { name });
+      // 이름 바꾸기: 새 이름을 선점하고 예전 이름은 풀어 준다
+      const oldKey = nicknameKey(String(snap.get('name') ?? ''));
+      const oldNameSnap = oldKey && oldKey !== key ? await tx.get(nameRef(oldKey)) : null;
+      const writeLook = await planLook(tx, uid, snap.get('appearance'), wanted);
+      // 쓰기
+      tx.set(nameRef(key), claimData(uid));
+      if (oldNameSnap && ownedBy(oldNameSnap, uid)) tx.delete(oldNameSnap.ref);
+      writeLook(tx);
+      tx.update(ref, wanted ? { name, appearance: wanted } : { name });
       return;
     }
+
+    let appearance: Appearance;
+    if (wanted) {
+      if (takenByOther(await tx.get(lookRef(appearanceKey(wanted))), uid)) throw new HttpsError('already-exists', LOOK_TAKEN);
+      appearance = wanted;
+    } else {
+      appearance = await freeRandomLook(tx);
+    }
+    // 쓰기
+    tx.set(nameRef(key), claimData(uid));
+    tx.set(lookRef(appearanceKey(appearance)), claimData(uid));
     const zeros = Object.fromEntries(STATS.map((s) => [s, 0]));
     tx.set(ref, {
       name,
@@ -25,13 +128,29 @@ export const createProfile = callable<'createProfile'>(async (data, uid) => {
       statXp: zeros,
       streak: 0,
       lastStudyDate: null,
-      appearance: appearance ?? randomAppearance(),
+      appearance,
       inventory: [],
       equipped: {},
       createdAt: FieldValue.serverTimestamp(),
     });
     // 만들자마자 카페 멤버로
     tx.set(db().doc(`classes/${CAFE_ID}`), { name: 'Doit 카페', memberUids: FieldValue.arrayUnion(uid) }, { merge: true });
+  });
+  return { ok: true };
+});
+
+/** 외형 바꾸기. users 문서는 서버만 쓰므로 클라이언트는 이 함수를 부른다. */
+export const updateAppearance = callable<'updateAppearance'>(async (data, uid) => {
+  const wanted = requireAppearance(data.appearance);
+  const ref = db().doc(`users/${uid}`);
+  await db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new HttpsError('failed-precondition', '프로필을 먼저 만들어주세요.');
+    const writeLook = await planLook(tx, uid, snap.get('appearance'), wanted);
+    const writeName = await planNameBackfill(tx, uid, snap.get('name'));
+    writeLook(tx);
+    writeName(tx);
+    tx.update(ref, { appearance: wanted });
   });
   return { ok: true };
 });
