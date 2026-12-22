@@ -53,9 +53,14 @@ const M = {
   glass: 0xbfe0ea,
 };
 
+/** 4반 카페: 차분한 남색 테마 (창가 벽은 흐린 블루, 카운터 벽은 짙은 네이비, 서늘한 마루) */
+const N = { floor: 0x8a7462, wallL: 0x93a7c2, wallR: 0x34466e };
+
 /** 방마다 마루·벽 색 */
 function palette(map: CafeMap) {
-  return map.kind === 'meeting' ? { floor: M.floor, wallL: M.wallL, wallR: M.wallR } : { floor: C.floor, wallL: C.wallL, wallR: C.wallR };
+  if (map.kind === 'meeting') return { floor: M.floor, wallL: M.wallL, wallR: M.wallR };
+  if (map.theme === 'navy') return { floor: N.floor, wallL: N.wallL, wallR: N.wallR };
+  return { floor: C.floor, wallL: C.wallL, wallR: C.wallR };
 }
 
 const P = (x: number, y: number, z = 0): Pt => [x - y, (x + y) / 2 - z];

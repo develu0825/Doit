@@ -84,7 +84,7 @@ export class WorldScene extends Phaser.Scene {
     this.seatItems = new Map();
     this.hoverSeat = null;
     this.arrival = null;
-    this.map = buildFloor(useGameStore.getState().floor);
+    this.map = buildFloor(useGameStore.getState().floor, this.myCafe() ?? undefined);
     // 다른 곳에서 구워 둔 텍스처는 버린다 (GPU 메모리 절약). 지금 곳 것만 남긴다
     evictBakedExcept(this, `floor${this.map.floor}`);
     for (const f of [0, 1, 2, 3]) if (f !== this.map.floor && this.textures.exists(`floor-${f}`)) this.textures.remove(`floor-${f}`);
