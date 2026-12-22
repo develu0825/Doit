@@ -363,7 +363,7 @@ function renderFurniture(scene: Phaser.Scene, f: Furniture, glow: GlowLayer, z =
         const D = 15;
         const wood = 0x7a5236;
         const edge = shade(wood, 0.12);
-        box(p, x, 0, 0, U, 2, H, shade(wood, -0.35), { left: false, right: e.lastCol }); // 뒤판 (안쪽이 어둡게)
+        box(p, x, 0, 0, U, 2, H, shade(wood, -0.3), { top: false, right: false }); // 뒤판: 앞을 보는 면이 책 뒤 배경
         box(p, x, 0, 0, U, D, 4, shade(wood, -0.1), { right: e.lastCol }); // 걸레받이
         if (e.firstCol) box(p, x, 0, 0, 2, D, H, wood, { right: false });
         const families = [

@@ -9,6 +9,8 @@ export interface UserDoc {
   xp: number;
   coins: number;
   freePoints: number;
+  /** 연속 작업 기록 (서버가 씀) */
+  run?: { sec: number; lastAtMs: number };
   stats: Record<Stat, number>;
   statXp: Record<Stat, number>;
   streak: number;

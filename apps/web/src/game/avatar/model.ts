@@ -41,7 +41,7 @@ export function avatarPolys(a: Appearance, facing: Facing | number, pose: Pose, 
   const bob = 0;
   const sit = pose === 'sit' || pose === 'work' || pose === 'sleep';
   const typing = pose === 'work';
-  const base = sit ? 14 : 0; // 앉으면 엉덩이 높이
+  const base = sit ? 15 : 0; // 앉으면 엉덩이 높이 (= 의자 앉는 판 윗면)
   const parts: Part[] = [];
   const add = (f: number, s: number, z: number, fl: number, sl: number, h: number, color: number) =>
     parts.push({ f, s, z, fl, sl, h, color });
@@ -89,9 +89,10 @@ export function avatarPolys(a: Appearance, facing: Facing | number, pose: Pose, 
   for (const side of [-1, 1] as const) {
     const s0 = side < 0 ? -5 : 1;
     if (sit) {
-      add(-2, s0, base, 9, 4, 5, bottom); // 허벅지 (앞으로)
-      add(5, s0, 3, 3, 4, base - 3 + 2, bottom); // 정강이
-      add(5, s0, 0, 5, 4, 3, shoes);
+      // 의자 앉는 판(중심에서 ±8, 높이 15) 밖으로 무릎을 빼서 정강이가 판을 뚫지 않게
+      add(-2, s0, base, 11.5, 4, 5, bottom); // 허벅지 (앞으로)
+      add(8.5, s0, 3, 3.5, 4, base - 3 + 2, bottom); // 정강이
+      add(8.5, s0, 0, 5.5, 4, 3, shoes);
     } else {
       const off = side < 0 ? swing : -swing;
       add(-2 + off, s0, 3 + bob, 4, 4, 19, bottom);

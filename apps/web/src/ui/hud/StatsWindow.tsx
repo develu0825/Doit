@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { collection, doc, getDoc, getDocs, limit, orderBy, query, where } from 'firebase/firestore';
-import { CATEGORIES, TIMELINE_SLOTS, TIMELINE_SLOT_SEC, dateKeyKST, type Category } from '@doit/shared';
+import { CATEGORIES, RUN_GAP_GRACE_SEC, RUN_REWARD_SEC, TIMELINE_SLOTS, TIMELINE_SLOT_SEC, dateKeyKST, type Category } from '@doit/shared';
 import { db } from '../../firebase/client';
 import type { SessionDoc } from '../../firebase/types';
 import { useMyToday } from '../../hooks/useMyToday';
@@ -82,6 +82,8 @@ export function StatsWindow({ onClose }: { onClose: () => void }) {
   const weekMax = Math.max(1, ...week.map((d) => d.sec));
   const weekSum = week.reduce((a, d) => a + d.sec, 0);
   const kst = new Date(Date.now() + 9 * 3600 * 1000);
+  // 연속 작업: 마지막 작업 후 30분 넘게 쉬었으면 끊긴 것으로 보여 준다
+  const run = profile?.run && Date.now() - profile.run.lastAtMs <= RUN_GAP_GRACE_SEC * 1000 ? profile.run.sec : 0;
   const nowSlot = Math.floor((kst.getUTCHours() * 3600 + kst.getUTCMinutes() * 60) / TIMELINE_SLOT_SEC);
 
   return (
@@ -109,6 +111,20 @@ export function StatsWindow({ onClose }: { onClose: () => void }) {
               <div className="label">레벨</div>
               <div className="text-text">Lv.{profile?.level ?? 1}</div>
             </div>
+          </div>
+        </div>
+
+        {/* 연속 작업 → 스탯 포인트 */}
+        <div>
+          <div className="mb-1.5 flex items-baseline justify-between">
+            <span className="label">연속 작업</span>
+            <span className="text-[11px] text-dim">3시간마다 스탯 포인트 1 · 30분까지 쉬어도 이어져요</span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-white/[0.06]">
+            <div className="h-full rounded-full bg-accent" style={{ width: `${(run / RUN_REWARD_SEC) * 100}%` }} />
+          </div>
+          <div className="mt-1 text-right text-[11px] text-muted">
+            {dur(run)} / 3시간
           </div>
         </div>
 

@@ -131,3 +131,32 @@ export function applyStudy(
     gain: { xp: xpGain, coins: coinGain, levelUps, streakStarted },
   };
 }
+
+/** 연속 작업 3시간마다 스탯 포인트 1 */
+export const RUN_REWARD_SEC = 3 * 3600;
+/** 사이에 쉰 시간이 이 이하면 연속으로 쳐준다 */
+export const RUN_GAP_GRACE_SEC = 30 * 60;
+
+export interface WorkRun {
+  /** 지금 이어지고 있는 연속 작업 시간 (보상 받고 남은 몫) */
+  sec: number;
+  /** 마지막으로 인정된 작업이 끝난 시각 */
+  lastAtMs: number;
+}
+
+/**
+ * 인정된 작업 시간을 연속 기록에 더한다.
+ * 이번 작업이 시작된 시각(now - credit)과 지난 작업이 끝난 시각 사이가 30분을 넘으면 처음부터 다시 센다.
+ */
+export function advanceRun(run: WorkRun | null | undefined, nowMs: number, creditSec: number): { run: WorkRun; points: number } {
+  if (creditSec <= 0) return { run: run ?? { sec: 0, lastAtMs: nowMs }, points: 0 };
+  const startMs = nowMs - creditSec * 1000;
+  const keep = run && startMs - run.lastAtMs <= RUN_GAP_GRACE_SEC * 1000;
+  let sec = (keep ? run.sec : 0) + creditSec;
+  let points = 0;
+  while (sec >= RUN_REWARD_SEC) {
+    sec -= RUN_REWARD_SEC;
+    points++;
+  }
+  return { run: { sec, lastAtMs: nowMs }, points };
+}

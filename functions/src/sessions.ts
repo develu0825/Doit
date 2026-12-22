@@ -5,12 +5,14 @@ import {
   CATEGORIES,
   TASK_TITLE_MAX,
   STALE_SESSION_SEC,
+  advanceRun,
   applyStudy,
   itemBuff,
   type Equipped,
   computeCredit,
   totalStat,
   type Progress,
+  type WorkRun,
   dateKeyKST,
   timelineSlots,
   isFocusCheckDue,
@@ -67,7 +69,7 @@ async function settle(tx: Transaction, id: string, uid: string, nowMs: number, g
   if (!s || s.uid !== uid) throw new HttpsError('not-found', '세션을 찾을 수 없어요.');
 
   const userRef = db().doc(`users/${uid}`);
-  const progress = (await tx.get(userRef)).data() as Progress & { equipped?: Equipped };
+  const progress = (await tx.get(userRef)).data() as Progress & { equipped?: Equipped; run?: WorkRun };
   const dateKey = dateKeyKST(nowMs);
   const daily = await tx.get(dailyRef(uid, dateKey));
   const dailyUsedSec = (daily.get('totalSec') as number | undefined) ?? 0;
@@ -93,6 +95,9 @@ async function settle(tx: Transaction, id: string, uid: string, nowMs: number, g
     bonuses: { focusStat: totalStat('focus', progress), groupSize, itemBuff: itemBuff(progress.equipped) },
   });
 
+  // 연속 3시간마다 스탯 포인트 1 (쉬는 시간 30분까지는 연속으로 침)
+  const run = advanceRun(progress.run, nowMs, creditSec);
+
   const status: SessionStatus = focusMissed ? 'paused' : s.status;
   const result = {
     session: s,
@@ -103,6 +108,7 @@ async function settle(tx: Transaction, id: string, uid: string, nowMs: number, g
     xpGained: (s.xpGained ?? 0) + gain.xp,
     coinsGained: (s.coinsGained ?? 0) + gain.coins,
     levelUps: (s.levelUps ?? 0) + gain.levelUps,
+    runPoints: run.points,
   };
 
   function commit(extra: Partial<Record<keyof SessionDoc | 'pauseReason' | 'endedAt', unknown>> = {}) {
@@ -124,7 +130,8 @@ async function settle(tx: Transaction, id: string, uid: string, nowMs: number, g
         xp: next.xp,
         level: next.level,
         coins: next.coins,
-        freePoints: next.freePoints,
+        freePoints: next.freePoints + run.points,
+        run: run.run,
         statXp: next.statXp,
         streak: next.streak,
         lastStudyDate: next.lastStudyDate,
