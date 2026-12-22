@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { onChildAdded, onChildChanged, onChildRemoved, onDisconnect, onValue, ref, remove, serverTimestamp, set, update, type DatabaseReference } from 'firebase/database';
 import { signOut } from 'firebase/auth';
-import { normalizeAppearance } from '@doit/shared';
+import { PLAZA_ROOM, normalizeAppearance } from '@doit/shared';
 import { auth, rtdb, useEmulators } from '../firebase/client';
 import { buildLounge } from '../game/world/cafe';
 import { FACING_ANGLE } from '../game/avatar/model';
@@ -15,15 +15,32 @@ import { bubbleFor, type PresenceState } from '../multiplayer/presence';
 /** 보내는 최소 간격. 움직이면 바로 보내고, 그다음은 이 간격을 지킨다 */
 const SEND_MS = 100;
 
-/** 내 상태를 rooms/{classId}/presence/{uid} 로 올리고, 친구들 상태를 받는다 */
+/**
+ * 지금 있는 실시간 방: 광장(floor 0)이면 모든 반이 같이 쓰는 PLAZA_ROOM, 아니면 우리 반 카페.
+ * 반마다 방이 따로라서 다른 반 사람은 카페 안에서 안 보이고, 광장에서만 만난다.
+ */
+export function useRoomId(): string | null {
+  const classId = useAuthStore((s) => s.profile?.classId ?? null);
+  const inPlaza = useGameStore((s) => s.floor === 0);
+  if (!classId) return null;
+  return inPlaza ? PLAZA_ROOM : classId;
+}
+
+/**
+ * 내 상태를 rooms/{방}/presence/{uid} 로 올리고, 같은 방 사람들 상태를 받는다.
+ * 방이 바뀌면(광장으로 나가기·들어오기, 반 바꾸기) 예전 방에서 내 자리를 지우고 새 방에 처음부터 다시 올린다.
+ */
 export function usePresence(emote: PresenceState['emote']) {
   const uid = useAuthStore((s) => s.uid);
   const classId = useAuthStore((s) => s.profile?.classId ?? null);
+  const roomId = useRoomId();
 
   // 받기
   useEffect(() => {
-    if (!classId || !uid) return;
-    const room = ref(rtdb, `rooms/${classId}/presence`);
+    if (!roomId || !uid) return;
+    // 방을 옮기면 예전 방 사람들은 비우고 새 방 목록을 처음부터 받는다
+    useRoomStore.setState({ others: {} });
+    const room = ref(rtdb, `rooms/${roomId}/presence`);
     const put = (key: string | null, val: PresenceState | null) => {
       if (!key || key === uid) return;
       useRoomStore.setState((s) => {
@@ -42,13 +59,17 @@ export function usePresence(emote: PresenceState['emote']) {
       offs.forEach((o) => o());
       useRoomStore.setState({ others: {} });
     };
-  }, [classId, uid]);
+  }, [roomId, uid]);
 
   // 보내기
   useEffect(() => {
-    if (!classId || !uid) return;
-    const me = ref(rtdb, `rooms/${classId}/presence/${uid}`);
+    if (!roomId || !classId || !uid) return;
+    const inPlaza = roomId === PLAZA_ROOM;
+    const me = ref(rtdb, `rooms/${roomId}/presence/${uid}`);
+    // 광장에 있을 때만: 탭을 닫으면 우리 반 카페 2층에서 자는 모습으로 남길 자리
+    const home = inPlaza ? ref(rtdb, `rooms/${classId}/presence/${uid}`) : null;
     myPresence = me;
+    myHome = home;
     // 마지막으로 보낸 값 (필드별 JSON). 바뀐 필드만 보낸다
     let sent: Record<string, string> | null = null;
     let sentAt = 0;
@@ -63,6 +84,7 @@ export function usePresence(emote: PresenceState['emote']) {
         appearance: g.appearance,
         equipped: g.equipped,
         desk: g.desk,
+        classId,
         col: Math.round(g.pos.col * 100) / 100,
         row: Math.round(g.pos.row * 100) / 100,
         facing: g.pos.facing,
@@ -103,31 +125,60 @@ export function usePresence(emote: PresenceState['emote']) {
       timer = setTimeout(flush, Math.max(0, SEND_MS - (Date.now() - sentAt)));
     };
 
-    // 재접속할 때마다 onDisconnect 를 다시 건다: 탭을 닫으면 사라지는 대신 2층 빈자리에서 잔다
+    // 광장에서 탭을 닫을 때 우리 반 카페에 남길 모습 (이름·외형 등 전부 + 2층에서 잠)
+    const homeKey = (g: ReturnType<typeof useGameStore.getState>) => JSON.stringify([g.name, g.appearance, g.equipped, g.desk]);
+    let armedKey = '';
+    let alive = true;
+    const armHome = () => {
+      if (!home) return Promise.resolve();
+      armedKey = homeKey(useGameStore.getState());
+      // 같은 자리에 걸어 둔 예전 것을 풀고 새로 건다 (마지막 것만 남게).
+      // 그사이 방을 떠났으면(안으로 들어감) 다시 걸지 않는다: 카페 안에서는 보통 경로가 따로 건다
+      const od = onDisconnect(home);
+      return od
+        .cancel()
+        .then(() => (alive ? od.set({ ...snapshot(), ...sleepSpot() }) : undefined))
+        .catch(() => {});
+    };
+    // 재접속할 때마다 onDisconnect 를 다시 건다.
+    // 카페: 탭을 닫으면 사라지는 대신 2층 빈자리에서 잔다.
+    // 광장: 광장에서는 사라지고, 우리 반 카페 2층에서 자는 모습으로 남는다.
     const offConn = onValue(ref(rtdb, '.info/connected'), (snap) => {
       if (snap.val() !== true) return;
-      onDisconnect(me)
-        .update(sleepSpot())
+      const armMe = inPlaza ? onDisconnect(me).remove() : onDisconnect(me).update(sleepSpot());
+      Promise.all([armMe, armHome()])
+        .catch(() => {})
         .then(() => {
+          // 그사이 방을 떠났으면 예전 방에 다시 쓰지 않는다 (유령 방지)
+          if (!alive) return;
           sent = null;
           flush();
         });
     });
-    const offGame = useGameStore.subscribe(schedule);
+    const offGame = useGameStore.subscribe((g, prev) => {
+      schedule();
+      // 광장에 있는 동안 이름·외형·장비·책상이 바뀌면 카페에 남길 모습도 다시 건다 (드물다)
+      if (home && (g.name !== prev.name || g.appearance !== prev.appearance || g.equipped !== prev.equipped || g.desk !== prev.desk) && homeKey(g) !== armedKey) armHome();
+    });
     const offStudy = useStudyStore.subscribe(schedule);
     emitEmote = schedule;
     flush();
 
     return () => {
+      alive = false;
       offConn();
       offGame();
       offStudy();
       if (timer) clearTimeout(timer);
       emitEmote = null;
       if (myPresence === me) myPresence = null;
+      if (myHome === home) myHome = null;
+      // 이 방을 떠난다: 걸어 둔 onDisconnect 를 풀고(다음 방에서 새로 건다) 내 자리를 지운다
+      onDisconnect(me).cancel().catch(() => {});
+      if (home) onDisconnect(home).cancel().catch(() => {});
       remove(me).catch(() => {});
     };
-  }, [classId, uid]);
+  }, [roomId, classId, uid]);
 
   emoteRef.current = emote;
   useEffect(() => {
@@ -164,6 +215,8 @@ function sleepSpot() {
   };
 }
 let myPresence: DatabaseReference | null = null;
+/** 광장에 있을 때 탭을 닫으면 자는 모습을 남길 우리 반 카페 자리 */
+let myHome: DatabaseReference | null = null;
 
 /**
  * 로그아웃: 로그인 상태일 때 먼저 내 자리 표시를 지우고, 진행 중인 작업은 정상 종료한다.
@@ -172,8 +225,14 @@ let myPresence: DatabaseReference | null = null;
 export async function leaveAndSignOut() {
   const sess = useStudyStore.getState().session;
   if (sess && sess.status !== 'done') await call('endSession', { sessionId: sess.id }).catch(() => {});
-  if (myPresence) await remove(myPresence).catch(() => {});
+  // 걸어 둔 onDisconnect(2층에서 자기)도 풀어야 로그아웃 뒤에 자는 모습이 새로 생기지 않는다
+  for (const r of [myPresence, myHome]) {
+    if (!r) continue;
+    await onDisconnect(r).cancel().catch(() => {});
+    await remove(r).catch(() => {});
+  }
   myPresence = null;
+  myHome = null;
   await signOut(auth);
 }
 let emitEmote: (() => void) | null = null;

@@ -1,7 +1,7 @@
 import { CATEGORIES, type ActState, type Appearance, type Category, type Desk, type Equipped } from '@doit/shared';
 import type { Facing, Pose } from '../game/avatar/model';
 
-/** rooms/{classId}/presence/{uid} 에 올라가는 실시간 상태 */
+/** rooms/{방}/presence/{uid} 에 올라가는 실시간 상태. 방은 우리 반 카페 id 또는 광장(PLAZA_ROOM) */
 export interface PresenceState {
   name: string;
   appearance: Appearance;
@@ -17,8 +17,10 @@ export interface PresenceState {
   t?: number;
   pose: Pose;
   seatId: string | null;
-  /** 층 (없으면 1층) */
-  floor?: 1 | 2;
+  /** 층 (0: 광장, 없으면 1층) */
+  floor?: 0 | 1 | 2;
+  /** 이 사람의 반 (광장에서 "민수 · 1반" 처럼 보여 준다. 옛 클라이언트는 없음) */
+  classId?: string;
   state: 'idle' | 'studying' | 'break';
   category: Category | null;
   title: string | null;

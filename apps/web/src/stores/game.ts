@@ -11,10 +11,10 @@ interface GameState {
   /** 앉으면 책상에 놓이는 노트북·음료 */
   desk: Desk;
   name: string;
-  /** 지금 있는 층 (1: 카페, 2: 라운지) */
-  floor: 1 | 2;
-  /** 계단으로 막 올라왔/내려왔으면 계단 입구에서 시작 */
-  arrivedVia: 'stairs' | 'wake' | null;
+  /** 지금 있는 곳 (0: 광장, 1: 우리 반 카페 1층, 2: 라운지) */
+  floor: 0 | 1 | 2;
+  /** 계단으로 막 올라왔/내려왔으면 계단 입구에서, 문으로 드나들었으면 문 앞에서 시작 */
+  arrivedVia: 'stairs' | 'door' | 'wake' | null;
   /** 자리를 비운 동안 2층에서 자고 있던 자리 (돌아오면 여기서 일어난다) */
   wakeAt: { col: number; row: number; facing: Facing; seated?: boolean } | null;
   away: boolean;
