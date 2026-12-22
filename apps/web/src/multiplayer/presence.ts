@@ -11,6 +11,9 @@ export interface PresenceState {
   facing: Facing;
   /** 이동 중 바라보는 각도 (없으면 facing) */
   angle?: number;
+  /** 이동 속도 (칸/초). 받는 쪽이 다음 소식이 올 때까지 이만큼 미리 움직여 지연을 숨긴다 */
+  vc?: number;
+  vr?: number;
   pose: Pose;
   seatId: string | null;
   /** 층 (없으면 1층) */

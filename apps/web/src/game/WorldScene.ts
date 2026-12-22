@@ -42,7 +42,7 @@ export class WorldScene extends Phaser.Scene {
   private finalGoal: { goal: Tile; seat: Seat | null } | null = null;
   private unsub: (() => void)[] = [];
   /** 다른 친구들 캐릭터 */
-  private remotes = new Map<string, { sprite: AvatarSprite; state: PresenceState; lookKey: string }>();
+  private remotes = new Map<string, { sprite: AvatarSprite; state: PresenceState; lookKey: string; at: number }>();
   private lastBubble = 0;
   private barista: AvatarSprite | null = null;
   /** 바리스타: 카운터 뒤를 오가며 음료를 만든다 */
@@ -86,7 +86,7 @@ export class WorldScene extends Phaser.Scene {
       ? { col: st.wakeAt!.col + 0.5, row: st.wakeAt!.row + 0.5 }
       : viaStairs
         ? { col: g0 + 1, row: this.map.rows - 0.7 }
-        : { col: this.map.spawn.col + 0.5, row: this.map.spawn.row + 0.5 };
+        : this.spawnPoint();
     this.player.setTilePos(start.col, start.row);
     if (woke) {
       // 자던 자리에서 기지개 켜고 일어난다. 자동으로 작업하던 자리면 그대로 앉아 있는다
@@ -276,7 +276,8 @@ export class WorldScene extends Phaser.Scene {
     this.syncSeatItems(locked);
     this.checkExit(sx, sy);
     this.updateSeatHint();
-    if (time - this.lastPublish > 150) this.publish();
+    // 움직이는 동안 자주 기록해야 친구 화면에 늦지 않게 보인다 (실제 전송은 usePresence 가 묶어서)
+    if (time - this.lastPublish > 50) this.publish();
   }
 
   // ── 이동 ────────────────────────────────────────────────
@@ -543,23 +544,41 @@ export class WorldScene extends Phaser.Scene {
     this.hoverMarker.lineStyle(2, 0xffcf7a, 0.9).strokePoints(pts, true);
   }
 
+  /** 처음 들어오는 자리: 입구 칸과 그 주변 빈칸 중 하나 (모두 한 점에 겹쳐 생기지 않게) */
+  private spawnPoint() {
+    const { col, row } = this.map.spawn;
+    const near: Tile[] = [];
+    for (let dr = -1; dr <= 1; dr++)
+      for (let dc = -1; dc <= 1; dc++) if (this.map.blocked[row + dr]?.[col + dc] === false) near.push({ col: col + dc, row: row + dr });
+    const t = near[Math.floor(Math.random() * near.length)] ?? { col, row };
+    return { col: t.col + 0.3 + Math.random() * 0.4, row: t.row + 0.3 + Math.random() * 0.4 };
+  }
+
   // ── 다른 사람과 부딪히기 ─────────────────────────────────
   private static readonly BODY = 0.55; // 두 사람 중심 사이 최소 거리 (타일)
 
+  /**
+   * 가려는 곳이 다른 사람과 너무 가깝고, 지금보다 더 가까워지는 경우만 막는다.
+   * 이미 겹쳐 있으면(같은 입구로 동시에 들어오는 등) 멀어지는 쪽으로는 갈 수 있어야 갇히지 않는다.
+   */
   private hitsOther(col: number, row: number) {
+    const { col: pc, row: pr } = this.player;
     for (const { sprite } of this.remotes.values()) {
-      if (Math.hypot(sprite.col - col, sprite.row - row) < WorldScene.BODY) return true;
+      const next = Math.hypot(sprite.col - col, sprite.row - row);
+      if (next < WorldScene.BODY && next < Math.hypot(sprite.col - pc, sprite.row - pr) - 1e-3) return true;
     }
     return false;
   }
 
-  /** 다른 사람이 서 있는 칸은 막힌 것으로 보고 길을 찾는다 (목적지는 예외) */
+  /** 다른 사람이 서 있는 칸은 막힌 것으로 보고 길을 찾는다 (목적지와 내가 서 있는 칸은 예외) */
   private blockedWithPeople(goal: Tile) {
     const b = this.map.blocked.map((row) => row.slice());
+    const mc = Math.floor(this.player.col);
+    const mr = Math.floor(this.player.row);
     for (const { sprite } of this.remotes.values()) {
       const c = Math.floor(sprite.col);
       const r = Math.floor(sprite.row);
-      if ((c !== goal.col || r !== goal.row) && b[r]?.[c] === false) b[r]![c] = true;
+      if ((c !== goal.col || r !== goal.row) && (c !== mc || r !== mr) && b[r]?.[c] === false) b[r]![c] = true;
     }
     return b;
   }
@@ -737,9 +756,10 @@ export class WorldScene extends Phaser.Scene {
         sprite.enableHover();
         sprite.setTilePos(state.col, state.row);
         sprite.setPose(state.pose, state.angle ?? state.facing);
-        this.remotes.set(uid, { sprite, state, lookKey });
+        this.remotes.set(uid, { sprite, state, lookKey, at: performance.now() });
       } else {
         if (r.lookKey !== lookKey) r.sprite.setLook(state.appearance, state.name, state.equipped);
+        if (r.state !== state) r.at = performance.now();
         r.state = state;
         r.lookKey = lookKey;
       }
@@ -751,15 +771,20 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
-  /** 받은 위치로 부드럽게 따라간다 (네트워크 200ms 간격 보간) */
+  /**
+   * 받은 위치로 부드럽게 따라간다. 받은 속도로 다음 소식(~100ms)까지 미리 움직여서
+   * 네트워크 지연만큼 늦게 따라오는 느낌을 줄인다 (멈추면 속도 0 이 와서 바로 맞춰진다)
+   */
   private updateRemotes(delta: number) {
-    const k = 1 - Math.exp(-delta / 90);
+    const k = 1 - Math.exp(-delta / 60);
     const now = Date.now();
+    const perfNow = performance.now();
     const refreshBubble = now - this.lastBubble > 500;
     if (refreshBubble) this.lastBubble = now;
-    for (const { sprite, state } of this.remotes.values()) {
-      const dc = state.col - sprite.col;
-      const dr = state.row - sprite.row;
+    for (const { sprite, state, at } of this.remotes.values()) {
+      const ahead = Math.min(0.15, (perfNow - at) / 1000);
+      const dc = state.col + (state.vc ?? 0) * ahead - sprite.col;
+      const dr = state.row + (state.vr ?? 0) * ahead - sprite.row;
       const far = Math.hypot(dc, dr) > 4;
       // 내 맵에 그 자리에 의자가 없으면(다른 버전 클라이언트 등) 허공에 앉은 것처럼 보이지 않게 서 있는 걸로 그린다
       const hasSeat = this.map.seats.some((s) => s.col === Math.floor(state.col) && s.row === Math.floor(state.row));
