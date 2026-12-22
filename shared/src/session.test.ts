@@ -14,9 +14,9 @@ describe('computeCredit', () => {
     });
   });
 
-  it('caps a long gap at 90s', () => {
+  it('caps a long gap at 150s', () => {
     const r = computeCredit({ lastBeatMs: T0, nowMs: T0 + sec(600), focusCheckAtMs: farFocus, dailyUsedSec: 0 });
-    expect(r.creditSec).toBe(90);
+    expect(r.creditSec).toBe(150);
   });
 
   it('never goes negative', () => {

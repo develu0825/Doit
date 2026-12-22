@@ -26,6 +26,8 @@ export const createProfile = callable<'createProfile'>(async (data, uid) => {
       streak: 0,
       lastStudyDate: null,
       appearance: appearance ?? randomAppearance(),
+      inventory: [],
+      equipped: {},
       createdAt: FieldValue.serverTimestamp(),
     });
   });

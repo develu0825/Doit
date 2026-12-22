@@ -1,16 +1,20 @@
 import { create } from 'zustand';
 import Phaser from 'phaser';
-import { DEFAULT_APPEARANCE, type Appearance } from '@doit/shared';
+import { DEFAULT_APPEARANCE, type Appearance, type Equipped } from '@doit/shared';
 import type { Facing, Pose } from '../game/avatar/model';
+import type { Bubble } from '../multiplayer/presence';
 
 interface GameState {
   /** React → 씬 */
   appearance: Appearance;
+  equipped: Equipped;
   name: string;
+  /** 로그인 전 배경으로만 보여줄 때: 내 캐릭터를 숨긴다 */
+  spectator: boolean;
   /** 공부 세션이 진행 중(active)이면 자리에 묶인다 */
   locked: boolean;
   /** 내 머리 위 말풍선 */
-  myBubble: string | null;
+  myBubble: Bubble | null;
   /** 씬 → React */
   seatId: string | null;
   nearSeatId: string | null;
@@ -22,7 +26,9 @@ interface GameState {
 
 export const useGameStore = create<GameState>(() => ({
   appearance: DEFAULT_APPEARANCE,
+  equipped: {},
   name: '',
+  spectator: false,
   locked: false,
   myBubble: null,
   seatId: null,

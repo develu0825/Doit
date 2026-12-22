@@ -7,11 +7,12 @@ import { useAuthStore } from '../../stores/auth';
 import type { Facing } from '../../game/avatar/model';
 import { AvatarCanvas } from '../AvatarCanvas';
 import { AppearanceEditor } from '../AppearanceEditor';
-import { Btn, Window } from '../rpg';
+import { Button } from '../kit';
+import { TitleBackdrop } from './TitleBackdrop';
 
 const SPIN: Facing[] = ['pr', 'pc', 'nr', 'nc'];
 
-/** 캐릭터 생성: 외형 + 닉네임 + 반 입장/생성 */
+/** 캐릭터 만들기: 외형 + 닉네임 + 반 입장/생성 */
 export function OnboardingScreen() {
   const profile = useAuthStore((s) => s.profile);
   const [name, setName] = useState(profile?.name ?? '');
@@ -24,7 +25,7 @@ export function OnboardingScreen() {
   const [spin, setSpin] = useState(0);
 
   useEffect(() => {
-    const t = setInterval(() => setSpin((s) => s + 1), 1400);
+    const t = setInterval(() => setSpin((s) => s + 1), 1600);
     return () => clearInterval(t);
   }, []);
 
@@ -45,54 +46,61 @@ export function OnboardingScreen() {
   }
 
   return (
-    <div className="starfield flex min-h-full items-center justify-center overflow-auto p-4">
-      <Window title="⚔ 캐릭터 생성" className="w-full max-w-2xl">
-        <div className="grid gap-5 md:grid-cols-[220px_1fr]">
-          <div className="flex flex-col items-center">
-            <div className="grid place-items-center border-2 border-[#3b2a14] bg-[radial-gradient(circle_at_50%_70%,#3d3166,#1a1329)] p-2">
-              <AvatarCanvas appearance={look} size={200} facing={SPIN[spin % 4]} />
+    <div className="relative flex min-h-full items-center justify-center overflow-auto bg-[#120c1a] p-4">
+      <div className="fixed inset-0">
+        <TitleBackdrop />
+      </div>
+      <div className="panel pop-in relative w-full max-w-2xl p-6">
+        <h2 className="mb-5 font-[family-name:var(--font-pixel-big)] text-lg">캐릭터 만들기</h2>
+        <div className="grid gap-6 md:grid-cols-[200px_1fr]">
+          <div className="flex flex-col items-center gap-3">
+            <div className="grid place-items-center rounded-xl bg-black/25 p-2 ring-1 ring-line">
+              <AvatarCanvas appearance={look} size={184} facing={SPIN[spin % 4]} />
             </div>
-            <Btn tone="ghost" className="mt-3 w-full text-xs" onClick={() => setLook(randomAppearance())}>
-              🎲 랜덤
-            </Btn>
+            <Button tone="ghost" size="sm" icon="reload" onClick={() => setLook(randomAppearance())}>
+              랜덤
+            </Button>
           </div>
           <div className="space-y-4">
             <div>
-              <div className="mb-1 text-xs text-cream/60">닉네임</div>
-              <input className="rpg-input" maxLength={12} value={name} onChange={(e) => setName(e.target.value)} placeholder="1~12자" />
+              <div className="label mb-1.5">닉네임</div>
+              <input className="input" maxLength={12} value={name} onChange={(e) => setName(e.target.value)} placeholder="1~12자" />
             </div>
             <AppearanceEditor value={look} onChange={setLook} />
           </div>
         </div>
 
-        <div className="mt-5 border-t-2 border-dashed border-[#4a3a6e] pt-4">
-          <div className="mb-2 grid grid-cols-2 gap-2">
-            {(['join', 'create'] as const).map((m) => (
-              <button key={m} onClick={() => setMode(m)} className={`rpg-slot py-2 text-sm ${mode === m ? 'on' : ''}`}>
-                {m === 'join' ? '🎟️ 초대코드로 입장' : '🏰 새 반 만들기'}
-              </button>
-            ))}
+        <div className="mt-6 border-t border-line pt-5">
+          <div className="mb-3 flex gap-1.5">
+            <button onClick={() => setMode('join')} className={`chip ${mode === 'join' ? 'on' : ''}`}>
+              초대코드로 입장
+            </button>
+            <button onClick={() => setMode('create')} className={`chip ${mode === 'create' ? 'on' : ''}`}>
+              새 반 만들기
+            </button>
           </div>
-          {mode === 'join' ? (
-            <input
-              className="rpg-input text-center text-lg tracking-[0.5em] uppercase"
-              maxLength={6}
-              value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="ABC123"
-            />
-          ) : (
-            <input className="rpg-input" maxLength={20} value={className} onChange={(e) => setClassName(e.target.value)} placeholder="예: 2학년 3반" />
-          )}
-          <Btn className="mt-4 w-full text-base" disabled={!canSubmit || busy} onClick={submit}>
-            {busy ? '모험 준비 중…' : '▶ 모험 떠나기'}
-          </Btn>
-          {error && <p className="mt-2 text-xs text-rose-300">{error}</p>}
-          <button className="mt-3 w-full text-[11px] text-cream/40 hover:text-cream/70" onClick={() => signOut(auth)}>
+          <div className="flex gap-2">
+            {mode === 'join' ? (
+              <input
+                className="input text-center tracking-[0.4em] uppercase"
+                maxLength={6}
+                value={code}
+                onChange={(e) => setCode(e.target.value.toUpperCase())}
+                placeholder="ABC123"
+              />
+            ) : (
+              <input className="input" maxLength={20} value={className} onChange={(e) => setClassName(e.target.value)} placeholder="예: 2학년 3반" />
+            )}
+            <Button disabled={!canSubmit || busy} onClick={submit} icon="play">
+              {busy ? '준비 중' : '입장'}
+            </Button>
+          </div>
+          {error && <p className="mt-2 text-xs text-bad">{error}</p>}
+          <button className="mt-4 text-xs text-dim hover:text-muted" onClick={() => signOut(auth)}>
             로그아웃
           </button>
         </div>
-      </Window>
+      </div>
     </div>
   );
 }

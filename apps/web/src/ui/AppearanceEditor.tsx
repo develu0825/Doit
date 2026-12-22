@@ -6,12 +6,12 @@ const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 
 export function AppearanceEditor({ value, onChange }: { value: Appearance; onChange: (a: Appearance) => void }) {
   return (
-    <div className="space-y-2.5 text-xs">
+    <div className="space-y-3">
       <div>
-        <div className="mb-1 text-cream/60">헤어스타일</div>
-        <div className="grid grid-cols-4 gap-1">
+        <div className="label mb-1.5">헤어스타일</div>
+        <div className="flex flex-wrap gap-1.5">
           {HAIR_STYLES.map((h) => (
-            <button key={h} onClick={() => onChange({ ...value, hairStyle: h })} className={`rpg-slot text-[11px] ${value.hairStyle === h ? 'on' : ''}`}>
+            <button key={h} onClick={() => onChange({ ...value, hairStyle: h })} className={`chip ${value.hairStyle === h ? 'on' : ''}`}>
               {HAIR_LABEL[h]}
             </button>
           ))}
@@ -19,14 +19,14 @@ export function AppearanceEditor({ value, onChange }: { value: Appearance; onCha
       </div>
       {(Object.keys(PALETTES) as PaletteKey[]).map((k) => (
         <div key={k}>
-          <div className="mb-1 text-cream/60">{PART_LABEL[k]}</div>
+          <div className="label mb-1.5">{PART_LABEL[k]}</div>
           <div className="flex flex-wrap gap-1.5">
             {PALETTES[k].map((c, i) => (
               <button
                 key={i}
                 aria-label={`${PART_LABEL[k]} ${i + 1}`}
                 onClick={() => onChange({ ...value, [k]: i })}
-                className={`h-6 w-6 border-2 ${value[k] === i ? 'border-gold shadow-[0_0_8px_rgba(232,193,112,0.7)]' : 'border-[#3b2a14]'}`}
+                className={`h-6 w-6 rounded-md transition ${value[k] === i ? 'ring-2 ring-accent ring-offset-2 ring-offset-[#1a1429]' : 'ring-1 ring-white/10 hover:ring-white/30'}`}
                 style={{ background: hex(c) }}
               />
             ))}

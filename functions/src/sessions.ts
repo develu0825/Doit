@@ -2,9 +2,12 @@ import { FieldValue, Timestamp, type DocumentReference, type Transaction } from 
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { logger } from 'firebase-functions/v2';
 import {
-  SUBJECTS,
+  CATEGORIES,
+  TASK_TITLE_MAX,
   STALE_SESSION_SEC,
   applyStudy,
+  itemBuff,
+  type Equipped,
   computeCredit,
   totalStat,
   type Progress,
@@ -13,14 +16,15 @@ import {
   randomFocusDelaySec,
   type HeartbeatRes,
   type SessionStatus,
-  type Subject,
+  type Category,
 } from '@doit/shared';
-import { callable, db, HttpsError } from './util';
+import { callable, db, HttpsError, requireString } from './util';
 
 interface SessionDoc {
   uid: string;
   classId: string;
-  subject: Subject;
+  category: Category;
+  title: string;
   status: SessionStatus;
   startedAt: Timestamp;
   lastBeat: Timestamp;
@@ -62,7 +66,7 @@ async function settle(tx: Transaction, id: string, uid: string, nowMs: number, g
   if (!s || s.uid !== uid) throw new HttpsError('not-found', '세션을 찾을 수 없어요.');
 
   const userRef = db().doc(`users/${uid}`);
-  const progress = (await tx.get(userRef)).data() as Progress;
+  const progress = (await tx.get(userRef)).data() as Progress & { equipped?: Equipped };
   const dateKey = dateKeyKST(nowMs);
   const daily = await tx.get(dailyRef(uid, dateKey));
   const dailyUsedSec = (daily.get('totalSec') as number | undefined) ?? 0;
@@ -83,9 +87,9 @@ async function settle(tx: Transaction, id: string, uid: string, nowMs: number, g
 
   const { next, gain } = applyStudy(progress, {
     creditSec,
-    subject: s.subject,
+    category: s.category,
     dateKey,
-    bonuses: { focusStat: totalStat('focus', progress), groupSize },
+    bonuses: { focusStat: totalStat('focus', progress), groupSize, itemBuff: itemBuff(progress.equipped) },
   });
 
   const status: SessionStatus = focusMissed ? 'paused' : s.status;
@@ -131,7 +135,7 @@ async function settle(tx: Transaction, id: string, uid: string, nowMs: number, g
           classId: s!.classId,
           date: dateKey,
           totalSec: FieldValue.increment(creditSec),
-          bySubject: { [s!.subject]: FieldValue.increment(creditSec) },
+          byCategory: { [s!.category]: FieldValue.increment(creditSec) },
         },
         { merge: true },
       );
@@ -156,7 +160,8 @@ const toSummary = (r: { validSec: number; xpGained: number; coinsGained: number;
 });
 
 export const startSession = callable<'startSession'>(async (data, uid) => {
-  if (!(data.subject in SUBJECTS)) throw new HttpsError('invalid-argument', '과목이 올바르지 않아요.');
+  if (!(data.category in CATEGORIES)) throw new HttpsError('invalid-argument', '작업 종류가 올바르지 않아요.');
+  const title = requireString(data.title, '작업 이름', 1, TASK_TITLE_MAX);
   const nowMs = Date.now();
   const newRef = db().collection('sessions').doc();
 
@@ -175,7 +180,8 @@ export const startSession = callable<'startSession'>(async (data, uid) => {
     tx.create(newRef, {
       uid,
       classId,
-      subject: data.subject,
+      category: data.category,
+      title,
       status: 'active',
       startedAt: now,
       lastBeat: now,
@@ -202,7 +208,7 @@ export const heartbeat = callable<'heartbeat'>(async (data, uid) => {
 });
 
 export const pauseSession = callable<'pauseSession'>(async (data, uid) => {
-  const reason = data.reason === 'hidden' ? 'hidden' : 'user';
+  const reason = 'user';
   return db().runTransaction(async (tx) => {
     const { result, commit } = await settle(tx, data.sessionId, uid, Date.now());
     if (result.status === 'done') throw new HttpsError('failed-precondition', '이미 끝난 세션이에요.');

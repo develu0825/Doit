@@ -1,5 +1,5 @@
 import type { Timestamp } from 'firebase/firestore';
-import type { Appearance, SessionStatus, Stat, Subject, PauseReason } from '@doit/shared';
+import type { Appearance, Category, Equipped, SessionStatus, Stat, PauseReason } from '@doit/shared';
 
 export interface UserDoc {
   name: string;
@@ -14,6 +14,8 @@ export interface UserDoc {
   streak: number;
   lastStudyDate: string | null;
   appearance?: Appearance;
+  inventory?: string[];
+  equipped?: Equipped;
 }
 
 export interface ClassDoc {
@@ -26,7 +28,8 @@ export interface ClassDoc {
 export interface SessionDoc {
   uid: string;
   classId: string;
-  subject: Subject;
+  category: Category;
+  title: string;
   status: SessionStatus;
   pauseReason?: PauseReason;
   startedAt: Timestamp;
@@ -42,5 +45,5 @@ export interface DailyStatsDoc {
   classId: string;
   date: string;
   totalSec: number;
-  bySubject: Partial<Record<Subject, number>>;
+  byCategory: Partial<Record<Category, number>>;
 }

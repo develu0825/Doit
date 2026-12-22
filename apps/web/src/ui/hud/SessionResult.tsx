@@ -1,6 +1,7 @@
 import { useStudyStore } from '../../stores/study';
 import { formatShort } from '../format';
-import { Btn, Modal, Window } from '../rpg';
+import { Icon } from '../Icon';
+import { Button, Modal } from '../kit';
 
 export function SessionResult() {
   const result = useStudyStore((s) => s.result);
@@ -8,24 +9,31 @@ export function SessionResult() {
   const close = () => useStudyStore.setState({ result: null });
 
   return (
-    <Modal onClose={close}>
-      <Window title="🏆 퀘스트 완료!" className="w-80 text-center">
-        <div className="my-2 text-5xl">🎉</div>
-        <div className="pixel-shadow font-[family-name:var(--font-pixel-big)] text-2xl text-gold">{formatShort(result.validSec)}</div>
-        <div className="mb-4 text-xs text-cream/60">공부 시간 인정</div>
-        <div className="mb-4 grid grid-cols-2 gap-2 text-sm">
-          <div className="rpg-slot cursor-default py-2">
-            <span className="text-xl">✨</span>EXP +{result.xpGained}
+    <Modal onClose={close} title="작업 완료">
+      <div className="w-72">
+        <div className="text-center">
+          <div className="font-[family-name:var(--font-pixel-big)] text-3xl text-accent-soft">{formatShort(result.validSec)}</div>
+          <div className="label mt-1">인정된 작업 시간</div>
+        </div>
+        <div className="mt-5 grid grid-cols-2 gap-2">
+          <div className="tile cursor-default justify-center">
+            <Icon name="sparkles" size={18} className="text-accent-soft" />
+            EXP +{result.xpGained}
           </div>
-          <div className="rpg-slot cursor-default py-2">
-            <span className="text-xl">🪙</span>코인 +{result.coinsGained}
+          <div className="tile cursor-default justify-center">
+            <Icon name="coins" size={18} className="text-accent-soft" />+{result.coinsGained}
           </div>
         </div>
-        {result.levelUps > 0 && <div className="rpg-blink mb-3 font-bold text-gold">⬆ 레벨 업! (+{result.levelUps * 3} 포인트)</div>}
-        <Btn className="w-full" onClick={close}>
+        {result.levelUps > 0 && (
+          <div className="mt-3 flex items-center justify-center gap-1.5 text-accent">
+            <Icon name="arrowUp" size={16} />
+            레벨 업! 스탯 포인트 +{result.levelUps * 3}
+          </div>
+        )}
+        <Button className="mt-5 w-full" onClick={close}>
           확인
-        </Btn>
-      </Window>
+        </Button>
+      </div>
     </Modal>
   );
 }

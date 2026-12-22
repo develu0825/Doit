@@ -1,4 +1,4 @@
-import { STATS, SUBJECTS, type Stat, type Subject } from './subjects';
+import { CATEGORIES, STATS, type Category, type Stat } from './subjects';
 
 /** 레벨 lv → lv+1 에 필요한 XP. 1분 공부 = 1 XP 기준. */
 export function xpToNext(lv: number): number {
@@ -16,7 +16,7 @@ export function levelFromXp(totalXp: number): { level: number; xpInLevel: number
   return { level, xpInLevel: remaining, xpNeeded: xpToNext(level) };
 }
 
-/** 과목 공부로 오르는 스탯 레벨. 누적 분 기준: 10분→1, 40분→2, 90분→3 … (갈수록 느려짐) */
+/** 작업으로 오르는 스탯 레벨. 누적 분 기준: 10분→1, 40분→2, 90분→3 … (갈수록 느려짐) */
 export function statLevelFromMinutes(minutes: number): number {
   return Math.floor(Math.sqrt(Math.max(0, minutes) / 10));
 }
@@ -27,7 +27,8 @@ export function totalStat(stat: Stat, p: Pick<Progress, 'stats' | 'statXp'>): nu
 }
 
 export const HEARTBEAT_INTERVAL_SEC = 60;
-export const HEARTBEAT_MAX_CREDIT_SEC = 90;
+/** 백그라운드 탭은 타이머가 1분 단위로 묶일 수 있어서 넉넉히 잡는다 */
+export const HEARTBEAT_MAX_CREDIT_SEC = 150;
 export const DAILY_CAP_SEC = 14 * 3600;
 export const GROUP_BONUS_MIN_PEOPLE = 3;
 export const GROUP_BONUS_MULTIPLIER = 1.2;
@@ -94,7 +95,7 @@ export interface StudyGain {
  */
 export function applyStudy(
   p: Progress,
-  { creditSec, subject, dateKey, bonuses }: { creditSec: number; subject: Subject; dateKey: string; bonuses: XpBonuses },
+  { creditSec, category, dateKey, bonuses }: { creditSec: number; category: Category; dateKey: string; bonuses: XpBonuses },
 ): { next: Progress; gain: StudyGain } {
   if (creditSec <= 0) return { next: p, gain: { xp: 0, coins: 0, levelUps: 0, streakStarted: false } };
 
@@ -114,7 +115,7 @@ export function applyStudy(
   const xp = p.xp + xpGain;
   const level = Math.max(p.level, levelFromXp(xp).level);
   const levelUps = level - p.level;
-  const stat = SUBJECTS[subject].stat;
+  const stat = CATEGORIES[category].stat;
 
   return {
     next: {

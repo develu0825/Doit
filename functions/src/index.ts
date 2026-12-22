@@ -4,6 +4,7 @@ import { levelFromXp } from '@doit/shared';
 
 export { createProfile, allocateStat } from './profile';
 export { createClass, joinClass } from './classes';
+export { buyItem, equipItem } from './shop';
 export {
   startSession,
   heartbeat,

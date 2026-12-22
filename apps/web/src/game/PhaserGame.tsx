@@ -16,6 +16,8 @@ export function PhaserGame() {
         type: Phaser.AUTO,
         parent: hostRef.current,
         antialias: true,
+        transparent: true,
+        audio: { noAudio: true },
         scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
         scene: [WorldScene],
       });

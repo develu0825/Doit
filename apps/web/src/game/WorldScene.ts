@@ -2,20 +2,22 @@ import Phaser from 'phaser';
 import { UNIT, screenToTile, project } from './iso';
 import { AvatarSprite, facingFromDelta } from './avatar/AvatarSprite';
 import { findPath } from './path';
-import { buildSeoul, MAP_COLS, MAP_ROWS, type Seat, type WorldMap } from './world/map';
-import { renderWorld } from './world/render';
+import { buildCafe, type CafeMap } from './world/cafe';
+import { cafeBounds, renderCafe } from './world/renderCafe';
+import { FACING_DELTA, type Seat } from './world/types';
+import { normalizeAppearance } from '@doit/shared';
 import { gameEvents, useGameStore } from '../stores/game';
 import { useRoomStore } from '../stores/room';
 import { bubbleFor, type PresenceState } from '../multiplayer/presence';
 
-const SPEED = 3.4; // 타일/초
+const SPEED = 2.6; // 타일/초 (차분하게)
 const SEAT_REACH = 1.6;
 
 type Tile = { col: number; row: number };
 
-/** 서울 오픈월드: 이동(WASD/방향키/클릭), 카메라, 자리 앉기 */
+/** 카페 디오라마: 이동(WASD/방향키/클릭), 고정 카메라, 자리 앉기 */
 export class WorldScene extends Phaser.Scene {
-  private map!: WorldMap;
+  private map!: CafeMap;
   private player!: AvatarSprite;
   private path: Tile[] = [];
   private seat: Seat | null = null;
@@ -33,41 +35,62 @@ export class WorldScene extends Phaser.Scene {
   }
 
   create() {
-    this.map = buildSeoul();
-    this.cameras.main.setBackgroundColor('#86c5e8');
-    renderWorld(this, this.map);
+    this.map = buildCafe();
+    renderCafe(this, this.map);
+
+    // 카운터 뒤 바리스타
+    const barista = new AvatarSprite(this, normalizeAppearance({ skin: 1, hair: 0, hairStyle: 'bob', top: 3, bottom: 1, shoes: 1 }), '바리스타');
+    barista.setTilePos(this.map.barista.col, this.map.barista.row);
+    barista.setPose('stand', 'pr');
 
     const st = useGameStore.getState();
-    this.player = new AvatarSprite(this, st.appearance, st.name);
+    this.player = new AvatarSprite(this, st.appearance, st.name, st.equipped);
+    this.player.enableHover();
     this.player.setTilePos(this.map.spawn.col + 0.5, this.map.spawn.row + 0.5);
+    this.player.setVisible(!st.spectator);
 
     this.seatMarker = this.add.graphics().setDepth(1e6);
 
+    // 카메라는 고정: 카페 전체가 화면에 들어오게 맞춘다 (위아래 HUD 여백 포함)
     const cam = this.cameras.main;
-    cam.startFollow(this.player, true, 0.12, 0.12, 0, 20);
-    cam.setZoom(1.4);
-    const tl = project(0, MAP_ROWS * UNIT);
-    const br = project(MAP_COLS * UNIT, 0);
-    cam.setBounds(tl.x - 200, -400, br.x - tl.x + 400, project(MAP_COLS * UNIT, MAP_ROWS * UNIT).y + 600);
+    const fit = () => {
+      const b = cafeBounds(this.map);
+      const { width, height } = this.scale;
+      if (width < 700) {
+        // 좁은 화면(폰): 전체를 맞추면 너무 작아서 확대하고, 캐릭터가 화면 가장자리에 가까워질 때만 따라간다
+        cam.setZoom(Math.min(1.1, (height - 220) / b.h * 1.4));
+        cam.startFollow(this.player, true, 0.06, 0.06);
+        cam.setDeadzone(width * 0.45, height * 0.35);
+        cam.setBounds(b.left - 40, b.top - 40, b.w + 80, b.h + 160);
+        return;
+      }
+      cam.stopFollow();
+      cam.removeBounds();
+      const zoom = Math.min((width - 40) / b.w, (height - 190) / b.h, 2.2);
+      cam.setZoom(zoom);
+      cam.centerOn(b.cx, b.cy + 20 / zoom);
+    };
+    fit();
+    this.scale.on('resize', fit);
 
     const kb = this.input.keyboard!;
     const K = Phaser.Input.Keyboard.KeyCodes;
     this.keys = kb.addKeys({ up: K.UP, down: K.DOWN, left: K.LEFT, right: K.RIGHT, w: K.W, a: K.A, s: K.S, d: K.D, e: K.E }, false) as typeof this.keys;
     this.keys.e.on('down', () => this.sitNear());
 
-    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onClick(p.worldX, p.worldY));
-    const zoomBy = (f: number) => cam.setZoom(Phaser.Math.Clamp(cam.zoom * f, 0.5, 2.4));
-    this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => zoomBy(Math.exp(-dy * 0.002)));
-    kb.on('keydown-MINUS', () => zoomBy(0.85));
-    kb.on('keydown-PLUS', () => zoomBy(1.18));
-    kb.on('keydown-EQUALS', () => zoomBy(1.18));
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      if (!useGameStore.getState().spectator) this.onClick(p.worldX, p.worldY);
+    });
+    // 처음 뜰 때 부드럽게
+    this.cameras.main.fadeIn(600, 13, 8, 20);
 
     // React 상태 구독
     this.unsub.push(
       useGameStore.subscribe((s, prev) => {
-        if (s.appearance !== prev.appearance || s.name !== prev.name) this.player.setLook(s.appearance, s.name);
+        if (s.appearance !== prev.appearance || s.name !== prev.name || s.equipped !== prev.equipped) this.player.setLook(s.appearance, s.name, s.equipped);
         if (s.locked && !prev.locked && !this.seat) this.goToNearestSeat();
         if (s.myBubble !== prev.myBubble) this.player.setBubble(s.myBubble);
+        if (s.spectator !== prev.spectator) this.player.setVisible(!s.spectator);
       }),
       useRoomStore.subscribe((s) => this.syncRemotes(s.others)),
     );
@@ -77,11 +100,18 @@ export class WorldScene extends Phaser.Scene {
     const onGoSeat = () => this.goToNearestSeat();
     gameEvents.on('sit', onSit);
     gameEvents.on('goSeat', onGoSeat);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+    // game.destroy() 는 SHUTDOWN 없이 DESTROY 만 보낸다. 둘 다 정리해야 죽은 씬이 구독을 계속 받지 않는다.
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
       this.unsub.forEach((u) => u());
+      this.unsub = [];
       gameEvents.off('sit', onSit);
       gameEvents.off('goSeat', onGoSeat);
-    });
+    };
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+    this.events.once(Phaser.Scenes.Events.DESTROY, cleanup);
 
     this.publish(true);
     // 공부 중에 새로고침했으면 바로 자리로 간다
@@ -89,8 +119,12 @@ export class WorldScene extends Phaser.Scene {
   }
 
   update(time: number, delta: number) {
-    const locked = useGameStore.getState().locked;
+    const { locked, spectator } = useGameStore.getState();
     const dt = delta / 1000;
+    if (spectator) {
+      this.updateRemotes(delta);
+      return;
+    }
 
     // 키보드: 화면 기준 위/아래/왼/오 → 타일 축
     let sx = 0;
@@ -120,6 +154,10 @@ export class WorldScene extends Phaser.Scene {
       this.player.setPose('stand');
     }
 
+    if (this.seat) {
+      const want = locked ? 'work' : 'sit';
+      if (this.player.pose !== want) this.player.setPose(want, this.seat.facing);
+    }
     this.player.tick(delta);
     this.updateRemotes(delta);
     this.updateSeatHint();
@@ -190,8 +228,8 @@ export class WorldScene extends Phaser.Scene {
     const seat =
       this.map.seats.find((s) => s.col === goal.col && s.row === goal.row) ??
       this.map.seats.find((s) => {
-        const [dc, dr] = { pc: [1, 0], pr: [0, 1], nc: [-1, 0], nr: [0, -1] }[s.facing];
-        return s.col + dc! === goal.col && s.row + dr! === goal.row;
+        const [dc, dr] = FACING_DELTA[s.facing];
+        return s.col + dc === goal.col && s.row + dr === goal.row;
       });
     if (seat && !this.takenSeats().has(seat.id)) {
       this.walkTo({ col: seat.col, row: seat.row }, seat);
@@ -267,7 +305,7 @@ export class WorldScene extends Phaser.Scene {
       Math.abs(prev.pos.col - pos.col) > 0.01 || Math.abs(prev.pos.row - pos.row) > 0.01 || prev.pos.facing !== pos.facing || prev.pos.pose !== pos.pose;
     if (moved) useGameStore.setState({ pos });
     if (!force && prev.player.col === col && prev.player.row === row && prev.seatId === seatId) return;
-    useGameStore.setState({ player: { col, row }, seatId, zone: this.seat?.zone ?? this.zoneAt(col, row) });
+    useGameStore.setState({ player: { col, row }, seatId, zone: this.seat?.zone ?? null });
   }
 
   // ── 멀티플레이 ──────────────────────────────────────────
@@ -285,15 +323,16 @@ export class WorldScene extends Phaser.Scene {
       }
     }
     for (const [uid, state] of Object.entries(others)) {
-      const lookKey = JSON.stringify(state.appearance) + state.name;
+      const lookKey = JSON.stringify(state.appearance) + state.name + JSON.stringify(state.equipped ?? {});
       const r = this.remotes.get(uid);
       if (!r) {
-        const sprite = new AvatarSprite(this, state.appearance, state.name);
+        const sprite = new AvatarSprite(this, state.appearance, state.name, state.equipped);
+        sprite.enableHover();
         sprite.setTilePos(state.col, state.row);
         sprite.setPose(state.pose, state.facing);
         this.remotes.set(uid, { sprite, state, lookKey });
       } else {
-        if (r.lookKey !== lookKey) r.sprite.setLook(state.appearance, state.name);
+        if (r.lookKey !== lookKey) r.sprite.setLook(state.appearance, state.name, state.equipped);
         r.state = state;
         r.lookKey = lookKey;
       }
@@ -315,17 +354,14 @@ export class WorldScene extends Phaser.Scene {
       const dc = state.col - sprite.col;
       const dr = state.row - sprite.row;
       const far = Math.hypot(dc, dr) > 4;
-      if (far || state.pose === 'sit') sprite.setTilePos(state.col, state.row);
+      if (far || state.pose === 'sit' || state.pose === 'work') sprite.setTilePos(state.col, state.row);
       else sprite.setTilePos(sprite.col + dc * k, sprite.row + dr * k);
       const moving = Math.hypot(dc, dr) > 0.03;
-      sprite.setPose(state.pose === 'sit' ? 'sit' : moving || state.pose === 'walk' ? 'walk' : 'stand', state.facing);
+      const seated = state.pose === 'sit' || state.pose === 'work';
+      sprite.setPose(seated ? (state.state === 'studying' ? 'work' : 'sit') : moving || state.pose === 'walk' ? 'walk' : 'stand', state.facing);
       sprite.tick(delta);
       if (refreshBubble) sprite.setBubble(bubbleFor(state, now));
     }
   }
 
-  private zoneAt(col: number, row: number): string | null {
-    const room = this.map.rooms.find((r) => col >= r.col && col < r.col + r.w && row >= r.row && row < r.row + r.d);
-    return room?.id ?? null;
-  }
 }

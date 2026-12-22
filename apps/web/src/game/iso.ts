@@ -37,10 +37,22 @@ export function depthOf(col: number, row: number): number {
 
 export function fillPolys(g: Phaser.GameObjects.Graphics, polys: Poly[], ox = 0, oy = 0) {
   for (const p of polys) {
-    g.fillStyle(p.color);
+    const pts = p.pts;
+    if (p.colors || Array.isArray(p.alpha)) {
+      // 꼭짓점별 색/투명도: 삼각형으로 나눠서 그라디언트로 칠한다 (WebGL)
+      const cs = p.colors ?? pts.map(() => p.color);
+      const as = Array.isArray(p.alpha) ? p.alpha : pts.map(() => (p.alpha as number | undefined) ?? 1);
+      for (let k = 1; k < pts.length - 1; k++) {
+        const [a, b, c] = [0, k, k + 1];
+        g.fillGradientStyle(cs[a]!, cs[b]!, cs[c]!, cs[c]!, as[a]!, as[b]!, as[c]!, as[c]!);
+        g.fillTriangle(pts[a]![0] + ox, pts[a]![1] + oy, pts[b]![0] + ox, pts[b]![1] + oy, pts[c]![0] + ox, pts[c]![1] + oy);
+      }
+      continue;
+    }
+    g.fillStyle(p.color, (p.alpha as number | undefined) ?? 1);
     g.beginPath();
-    g.moveTo(p.pts[0]![0] + ox, p.pts[0]![1] + oy);
-    for (let i = 1; i < p.pts.length; i++) g.lineTo(p.pts[i]![0] + ox, p.pts[i]![1] + oy);
+    g.moveTo(pts[0]![0] + ox, pts[0]![1] + oy);
+    for (let i = 1; i < pts.length; i++) g.lineTo(pts[i]![0] + ox, pts[i]![1] + oy);
     g.closePath();
     g.fillPath();
   }

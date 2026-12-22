@@ -1,7 +1,9 @@
 import { useEffect } from 'react';
-import { onChildAdded, onChildChanged, onChildRemoved, onDisconnect, onValue, ref, remove, set } from 'firebase/database';
+import { onChildAdded, onChildChanged, onChildRemoved, onDisconnect, onValue, ref, remove, set, type DatabaseReference } from 'firebase/database';
+import { signOut } from 'firebase/auth';
 import { normalizeAppearance } from '@doit/shared';
-import { rtdb } from '../firebase/client';
+import { auth, rtdb } from '../firebase/client';
+import { call } from '../firebase/api';
 import { useAuthStore } from '../stores/auth';
 import { useGameStore } from '../stores/game';
 import { useRoomStore } from '../stores/room';
@@ -43,6 +45,7 @@ export function usePresence(emote: PresenceState['emote']) {
   useEffect(() => {
     if (!classId || !uid) return;
     const me = ref(rtdb, `rooms/${classId}/presence/${uid}`);
+    myPresence = me;
     let last = '';
     let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -52,13 +55,15 @@ export function usePresence(emote: PresenceState['emote']) {
       return {
         name: g.name,
         appearance: g.appearance,
+        equipped: g.equipped,
         col: Math.round(g.pos.col * 100) / 100,
         row: Math.round(g.pos.row * 100) / 100,
         facing: g.pos.facing,
         pose: g.pos.pose,
         seatId: g.seatId,
         state: !sess ? 'idle' : sess.status === 'active' ? 'studying' : 'break',
-        subject: sess?.subject ?? null,
+        category: sess?.category ?? null,
+        title: sess?.title ?? null,
         studySec: sess?.validSec ?? 0,
         studyAt: sess?.lastBeat.toMillis() ?? 0,
         emote: emoteRef.current,
@@ -97,6 +102,7 @@ export function usePresence(emote: PresenceState['emote']) {
       offStudy();
       if (timer) clearTimeout(timer);
       emitEmote = null;
+      if (myPresence === me) myPresence = null;
       remove(me).catch(() => {});
     };
   }, [classId, uid]);
@@ -108,6 +114,19 @@ export function usePresence(emote: PresenceState['emote']) {
 }
 
 const emoteRef: { current: PresenceState['emote'] } = { current: null };
+let myPresence: DatabaseReference | null = null;
+
+/**
+ * 로그아웃: 로그인 상태일 때 먼저 내 자리 표시를 지우고, 진행 중인 작업은 정상 종료한다.
+ * (signOut 뒤에는 권한이 없어서 지울 수 없어 유령 캐릭터가 남는다)
+ */
+export async function leaveAndSignOut() {
+  const sess = useStudyStore.getState().session;
+  if (sess && sess.status !== 'done') await call('endSession', { sessionId: sess.id }).catch(() => {});
+  if (myPresence) await remove(myPresence).catch(() => {});
+  myPresence = null;
+  await signOut(auth);
+}
 let emitEmote: (() => void) | null = null;
 
 /** 내 말풍선 문구를 1초마다 계산해서 게임 스토어에 넣는다 */
@@ -118,14 +137,16 @@ export function useMyBubble(emote: PresenceState['emote']) {
       const text = bubbleFor(
         {
           state: !sess ? 'idle' : sess.status === 'active' ? 'studying' : 'break',
-          subject: sess?.subject ?? null,
+          category: sess?.category ?? null,
+        title: sess?.title ?? null,
           studySec: sess?.validSec ?? 0,
           studyAt: sess?.lastBeat.toMillis() ?? 0,
           emote,
         },
         Date.now(),
       );
-      if (useGameStore.getState().myBubble !== text) useGameStore.setState({ myBubble: text });
+      const prev = useGameStore.getState().myBubble;
+      if (prev?.text !== text?.text || prev?.detail !== text?.detail) useGameStore.setState({ myBubble: text });
     };
     tick();
     const t = setInterval(tick, 1000);

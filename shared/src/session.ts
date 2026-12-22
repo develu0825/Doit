@@ -2,13 +2,13 @@ import { DAILY_CAP_SEC, HEARTBEAT_MAX_CREDIT_SEC } from './progression';
 
 export const FOCUS_CHECK_MIN_SEC = 30 * 60;
 export const FOCUS_CHECK_MAX_SEC = 60 * 60;
-/** 집중 체크 시각 이후 이 시간 안에 응답해야 한다 (heartbeat 주기 + 클릭 여유). */
-export const FOCUS_CHECK_GRACE_SEC = 150;
+/** 집중 체크 시각 이후 이 시간 안에 응답해야 한다 (IDE에서 알림 보고 돌아올 여유). */
+export const FOCUS_CHECK_GRACE_SEC = 300;
 /** 이 시간 동안 heartbeat가 없으면 버려진 세션으로 보고 닫는다. */
 export const STALE_SESSION_SEC = 5 * 60;
 
 export type SessionStatus = 'active' | 'paused' | 'done';
-export type PauseReason = 'user' | 'hidden' | 'focus_missed';
+export type PauseReason = 'user' | 'focus_missed';
 
 /** 한국 시간 기준 날짜 키 (yyyymmdd). 하루 집계와 일일 상한에 쓴다. */
 export function dateKeyKST(ms: number): string {
@@ -39,7 +39,7 @@ export interface CreditResult {
 
 /**
  * 마지막 heartbeat 이후 인정할 공부 시간(초)을 계산한다.
- * - 한 번에 최대 HEARTBEAT_MAX_CREDIT_SEC 까지만 인정 (끊겼다 돌아온 시간은 버림)
+ * - 한 번에 최대 HEARTBEAT_MAX_CREDIT_SEC 까지만 인정 (오래 끊겼다 돌아온 시간은 버림)
  * - 집중 체크를 놓쳤으면 체크 시각까지만 인정
  * - 하루 상한을 넘지 않게 자른다
  */

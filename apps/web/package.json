@@ -14,6 +14,7 @@
     "firebase": "^11.0.0",
     "galmuri": "^2.40.3",
     "phaser": "^3.80.0",
+    "pixelarticons": "^2.4.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "zustand": "^5.0.0"

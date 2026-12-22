@@ -5,8 +5,8 @@ import { initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
 import { connectDatabaseEmulator, getDatabase, onDisconnect, ref, remove, set } from 'firebase/database';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
-import { randomAppearance, SUBJECTS, type Subject } from '@doit/shared';
-import { buildSeoul } from '../apps/web/src/game/world/map';
+import { CATEGORIES, randomAppearance, type Category } from '@doit/shared';
+import { buildCafe } from '../apps/web/src/game/world/cafe';
 
 const [inviteCode, countArg] = process.argv.slice(2);
 if (!inviteCode) {
@@ -15,9 +15,17 @@ if (!inviteCode) {
 }
 const COUNT = Number(countArg ?? 5);
 const NAMES = ['민준', '서연', '도윤', '하은', '지호', '수아', '예준', '지유', '시우', '채원'];
-const EMOTES = ['👋', '😀', '🔥', '💤', '👍'];
+const EMOTES = ['안녕!', '화이팅', 'ㅋㅋㅋ', '굿', '졸려', '도와줘'];
+const TASKS: [Category, string][] = [
+  ['dev', 'Doit 로그인 구현'],
+  ['dev', '알고리즘 문제 풀이'],
+  ['study', '정보처리기능사 필기'],
+  ['design', '포트폴리오 UI'],
+  ['plan', '해커톤 기획서'],
+  ['dev', '스프링 API 리팩터링'],
+];
 const projectId = 'demo-doit';
-const map = buildSeoul();
+const map = buildCafe();
 const seats = [...map.seats].sort(() => Math.random() - 0.5);
 
 interface Bot {
@@ -36,7 +44,7 @@ async function spawn(i: number): Promise<Bot> {
   const call = async <T>(name: string, data: unknown) => (await httpsCallable(fns, name)(data)).data as T;
 
   const { user } = await signInAnonymously(auth);
-  const name = `🤖${NAMES[i % NAMES.length]}`;
+  const name = `${NAMES[i % NAMES.length]}(봇)`;
   const appearance = randomAppearance();
   await call('createProfile', { name, appearance });
   const { classId } = await call<{ classId: string }>('joinClass', { inviteCode });
@@ -51,8 +59,8 @@ async function spawn(i: number): Promise<Bot> {
   const base = { name, appearance, emote: null as typeof emote };
   if (studying) {
     const seat = seats[i % seats.length]!;
-    const subject = (Object.keys(SUBJECTS) as Subject[])[i % 6]!;
-    ({ sessionId } = await call<{ sessionId: string }>('startSession', { subject }));
+    const [category, title] = TASKS[i % TASKS.length]!;
+    ({ sessionId } = await call<{ sessionId: string }>('startSession', { category, title }));
     const startedAt = Date.now();
     let validSec = 0;
     const write = () =>
@@ -65,7 +73,8 @@ async function spawn(i: number): Promise<Bot> {
         pose: 'sit',
         seatId: seat.id,
         state: 'studying',
-        subject,
+        category,
+        title,
         studySec: validSec,
         studyAt: Date.now(),
       });
@@ -85,20 +94,20 @@ async function spawn(i: number): Promise<Bot> {
         }
       }, 9_000),
     );
-    console.log(`  ${name}: ${map.seats.find((s) => s.id === seat.id)?.zone} 에서 ${SUBJECTS[subject].label} 공부 (${Math.round((Date.now() - startedAt) / 1000)}s)`);
+    console.log(`  ${name}: ${seat.zone} 자리에서 [${CATEGORIES[category].label}] ${title} (${Math.round((Date.now() - startedAt) / 1000)}s)`);
   } else {
-    // 동서 대로 남쪽 인도를 왕복
-    let col = 2 + Math.random() * 20;
+    // 창가 바 뒤쪽 통로를 왕복
+    let row = 3 + Math.random() * 6;
     let dir = 1;
-    const row = 16.5;
+    const col = 2.5;
     timers.push(
       setInterval(() => {
-        col += dir * 0.6;
-        if (col > 60 || col < 2) dir *= -1;
-        set(me, { ...base, emote, col, row, facing: dir > 0 ? 'pc' : 'nc', pose: 'walk', seatId: null, state: 'idle', subject: null, studySec: 0, studyAt: 0 });
+        row += dir * 0.4;
+        if (row > 10.5 || row < 2.5) dir *= -1;
+        set(me, { ...base, emote, col, row, facing: dir > 0 ? 'pr' : 'nr', pose: 'walk', seatId: null, state: 'idle', category: null, title: null, studySec: 0, studyAt: 0 });
       }, 200),
     );
-    console.log(`  ${name}: 산책 중`);
+    console.log(`  ${name}: 돌아다니는 중`);
   }
 
   return {
@@ -111,13 +120,15 @@ async function spawn(i: number): Promise<Bot> {
   };
 }
 
-console.log(`🤖 봇 ${COUNT}명을 반(${inviteCode})에 보내는 중…`);
+console.log(`봇 ${COUNT}명을 반(${inviteCode})에 보내는 중…`);
 const bots: Bot[] = [];
 for (let i = 0; i < COUNT; i++) bots.push(await spawn(i));
-console.log('✅ 준비 완료. Ctrl+C 로 종료');
+console.log('준비 완료. Ctrl+C 로 종료');
 
-process.on('SIGINT', async () => {
+const shutdown = async () => {
   console.log('\n정리 중…');
   await Promise.all(bots.map((b) => b.stop()));
   process.exit(0);
-});
+};
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

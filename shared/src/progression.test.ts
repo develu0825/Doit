@@ -21,12 +21,12 @@ describe('progression', () => {
 import { applyStudy, emptyProgress, prevDateKey, statLevelFromMinutes, totalStat, xpMultiplier } from './progression';
 
 describe('applyStudy', () => {
-  const base = { subject: 'math' as const, dateKey: '20261222', bonuses: { focusStat: 0, groupSize: 1 } };
+  const base = { category: 'dev' as const, dateKey: '20261222', bonuses: { focusStat: 0, groupSize: 1 } };
 
   it('grants xp, coins and stat minutes', () => {
     const { next, gain } = applyStudy(emptyProgress(), { ...base, creditSec: 60 });
     expect(next.xp).toBeCloseTo(1);
-    expect(next.statXp.logic).toBeCloseTo(1);
+    expect(next.statXp.dev).toBeCloseTo(1);
     expect(next.coins).toBeCloseTo(1 + 10); // 1분 + 첫날 출석 10
     expect(gain.streakStarted).toBe(true);
     expect(next.streak).toBe(1);
@@ -67,8 +67,8 @@ describe('bonuses and stats', () => {
     expect(statLevelFromMinutes(9)).toBe(0);
     expect(statLevelFromMinutes(10)).toBe(1);
     expect(statLevelFromMinutes(90)).toBe(3);
-    const p = { ...emptyProgress(), statXp: { ...emptyProgress().statXp, logic: 40 }, stats: { ...emptyProgress().stats, logic: 2 } };
-    expect(totalStat('logic', p)).toBe(4);
+    const p = { ...emptyProgress(), statXp: { ...emptyProgress().statXp, dev: 40 }, stats: { ...emptyProgress().stats, dev: 2 } };
+    expect(totalStat('dev', p)).toBe(4);
   });
 
   it('computes previous date across month boundary', () => {

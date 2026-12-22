@@ -1,24 +1,26 @@
-import { SUBJECTS, type Appearance, type Subject } from '@doit/shared';
+import { CATEGORIES, type Appearance, type Category, type Equipped } from '@doit/shared';
 import type { Facing, Pose } from '../game/avatar/model';
 
 /** rooms/{classId}/presence/{uid} 에 올라가는 실시간 상태 */
 export interface PresenceState {
   name: string;
   appearance: Appearance;
+  equipped?: Equipped;
   col: number;
   row: number;
   facing: Facing;
   pose: Pose;
   seatId: string | null;
   state: 'idle' | 'studying' | 'break';
-  subject: Subject | null;
-  /** studyAt 시점의 인정된 공부 시간(초). 표시용 */
+  category: Category | null;
+  title: string | null;
+  /** studyAt 시점의 인정된 작업 시간(초). 표시용 */
   studySec: number;
   studyAt: number;
   emote: { e: string; at: number } | null;
 }
 
-export const EMOTES = ['👋', '😀', '🔥', '💤', '👍', '😭'] as const;
+export const EMOTES = ['안녕!', '화이팅', 'ㅋㅋㅋ', '굿', '졸려', '도와줘'] as const;
 export const EMOTE_MS = 3500;
 
 function clock(sec: number) {
@@ -29,14 +31,24 @@ function clock(sec: number) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
 
-/** 머리 위 말풍선 문구 */
-export function bubbleFor(p: Pick<PresenceState, 'state' | 'subject' | 'studySec' | 'studyAt' | 'emote'>, now: number): string | null {
-  if (p.emote && now - p.emote.at < EMOTE_MS) return p.emote.e;
-  if (p.state === 'studying' && p.subject) {
-    // 서버와 같은 90초 상한 안에서만 흘러가게 보인다
-    const live = p.studySec + Math.min(90, Math.max(0, (now - p.studyAt) / 1000));
-    return `${SUBJECTS[p.subject].icon} ${SUBJECTS[p.subject].label} ${clock(live)}`;
+const short = (t: string, n = 14) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
+
+export interface Bubble {
+  /** 평소에 보이는 짧은 문구 */
+  text: string;
+  /** 마우스를 올리면 보이는 긴 문구 */
+  detail?: string;
+}
+
+/** 머리 위 말풍선 */
+export function bubbleFor(p: Pick<PresenceState, 'state' | 'category' | 'title' | 'studySec' | 'studyAt' | 'emote'>, now: number): Bubble | null {
+  if (p.emote && now - p.emote.at < EMOTE_MS) return { text: p.emote.e };
+  if (p.state === 'studying' && p.category) {
+    // 서버와 같은 상한 안에서만 흘러가게 보인다
+    const live = p.studySec + Math.min(150, Math.max(0, (now - p.studyAt) / 1000));
+    const time = clock(live);
+    return { text: `${CATEGORIES[p.category].label} ${time}`, detail: `${short(p.title ?? '', 24)} · ${time}` };
   }
-  if (p.state === 'break') return '☕ 쉬는 중';
+  if (p.state === 'break') return { text: '쉬는 중' };
   return null;
 }

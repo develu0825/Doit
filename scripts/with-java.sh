@@ -6,7 +6,7 @@ if ! java -version >/dev/null 2>&1; then
   done
 fi
 if ! java -version >/dev/null 2>&1; then
-  echo "❌ Java를 찾을 수 없어요. 'brew install openjdk@21' 로 설치해주세요." >&2
+  echo "Java를 찾을 수 없어요. 'brew install openjdk@21' 로 설치해주세요." >&2
   exit 1
 fi
 exec "$@"
