@@ -48,6 +48,13 @@ export class WorldScene extends Phaser.Scene {
   /** 문을 눌러서 걸어가는 중이면 그 문 */
   private pendingPortal: Portal | null = null;
   private finalGoal: { goal: Tile; seat: Seat | null } | null = null;
+  /**
+   * 고양이·어항 앞으로 걸어가는 중이면 도착했을 때 부를 콜백 (approach).
+   * goal 은 그때 walkTo 에 넘긴 목표 객체: finalGoal.goal 이 다른 것으로 바뀌면(다른 곳 클릭·자리 찾기) 취소된 것
+   */
+  private arrival: { goal: Tile; cb: () => void } | null = null;
+  /** 씬 클릭을 먼저 받아 보는 곳 (고양이·어항·메뉴). true 면 걷지 않는다 */
+  private clickHook: ((p: Phaser.Input.Pointer) => boolean) | null = null;
   private unsub: (() => void)[] = [];
   /** 다른 친구들 캐릭터 */
   private remotes = new Map<string, Remote>();
@@ -72,6 +79,7 @@ export class WorldScene extends Phaser.Scene {
     this.remotes = new Map();
     this.seatItems = new Map();
     this.hoverSeat = null;
+    this.arrival = null;
     this.map = buildFloor(useGameStore.getState().floor);
     renderCafe(this, this.map);
 
@@ -79,7 +87,16 @@ export class WorldScene extends Phaser.Scene {
     this.barista = null;
     // 이 층의 고양이
     this.cats = CATS.filter((c) => c.floor === this.map.floor).map((c) => new CatSprite(this, c, this.map, () => this.sleepingPeople()));
-    setupInteractions(this, this.map, this.cats, () => this.player); // 고양이 쓰다듬기·츄르, 어항 물고기·밥 주기
+    // 고양이 쓰다듬기·츄르, 어항 밥 주기: 앞까지 걸어가서 메뉴 (approach), 방 전체 잠금·반응 공유
+    this.clickHook = setupInteractions(this, this.map, this.cats, {
+      player: () => this.player,
+      seated: () => !!this.seat,
+      approach: (goal, exact, cb) => this.approach(goal, exact, cb),
+      // 같은 프레임에 다른 곳을 눌렀으면(finalGoal 이 바뀜) 이미 취소된 것으로 본다
+      approaching: () => !!this.arrival && this.finalGoal?.goal === this.arrival.goal,
+      cancelApproach: () => this.cancelApproach(),
+      face: (t) => this.player.setPose('stand', Math.atan2(t.row - this.player.row, t.col - this.player.col)),
+    });
     if (this.map.barista) {
       this.barista = new AvatarSprite(this, normalizeAppearance({ skin: 1, hair: 0, hairStyle: 'bob', top: 3, bottom: 1, shoes: 1 }), '바리스타');
       this.barista.setTilePos(this.map.barista.col, this.map.barista.row);
@@ -191,7 +208,10 @@ export class WorldScene extends Phaser.Scene {
       }
     });
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
-      if (!dragging && !useGameStore.getState().spectator) this.onClick(p.worldX, p.worldY);
+      // 고양이·어항·메뉴를 누른 거면 Interactions 가 처리하고 여기서는 걷지 않는다.
+      // (오브젝트 pointerup 의 stopPropagation 만으로는 부족: topOnly 라 위에 겹친 캐릭터가 클릭을 가져가거나
+      //  누르는 사이 고양이가 걸어가 버리면 고양이에 이벤트가 안 가고 씬 pointerup 만 온다)
+      if (!dragging && !useGameStore.getState().spectator && !this.clickHook?.(p)) this.onClick(p.worldX, p.worldY);
       down = null;
       dragging = false;
     });
@@ -280,6 +300,7 @@ export class WorldScene extends Phaser.Scene {
       if (locked) this.requestBreak();
       this.path = [];
       this.pendingSeat = null;
+      this.arrival = null; // 키보드로 움직이면 고양이·어항으로 가던 것도 취소
       this.standUp();
       // 화면 위 = (-1,-1), 오른쪽 = (+1,-1)
       let dc = sx + sy;
@@ -294,6 +315,7 @@ export class WorldScene extends Phaser.Scene {
     } else if (this.player.pose === 'walk') {
       this.player.setPose('stand');
     }
+    this.checkArrival();
 
     if (this.seat) {
       // 2층 라운지는 쉬는 곳: 앉으면 엎드려 잔다
@@ -404,6 +426,39 @@ export class WorldScene extends Phaser.Scene {
       this.pendingSeat = null;
     }
     return true;
+  }
+
+  /**
+   * 고양이·어항 앞으로 가기: goal 칸까지 걸어가서(exact 지점) 길이 끝나면 onArrive.
+   * 다른 클릭과 똑같이 작업 중이면 쉬기를 요청하고 자리에서 일어난다 (walkTo).
+   * 길이 없으면 false. 다른 곳을 누르거나 키보드로 움직이면 콜백 없이 취소된다.
+   */
+  private approach(goal: Tile, exact: Tile, onArrive: () => void) {
+    if (useGameStore.getState().locked) this.requestBreak();
+    if (!this.walkTo(goal, null, exact)) return false;
+    this.pendingPortal = null;
+    this.exitPending = false;
+    this.arrival = { goal, cb: onArrive };
+    return true;
+  }
+
+  private cancelApproach() {
+    if (!this.arrival) return;
+    this.arrival = null;
+    this.path = [];
+  }
+
+  /** approach 로 가던 길이 끝났으면 콜백. 목표가 바뀌었으면(다른 이동) 조용히 취소 */
+  private checkArrival() {
+    const a = this.arrival;
+    if (!a) return;
+    if (this.finalGoal?.goal !== a.goal) {
+      this.arrival = null;
+      return;
+    }
+    if (this.path.length) return;
+    this.arrival = null;
+    a.cb();
   }
 
   private lastBreakRequest = 0;

@@ -15,7 +15,8 @@ import type { CafeMap, Furniture } from './world/cafe';
 const U = UNIT;
 /** 물 색: 물고기 색을 이쪽으로 조금 섞어서 물속에 있는 것처럼 */
 const WATER = 0x8fd6e6;
-/** 먹이 쿨타임 */
+/** 먹이: 반응(먹이가 가라앉고 물고기가 몰려듦)으로 치는 시간과 다시 줄 수 있기까지 (방 전체 공통) */
+export const FEED_BUSY_MS = 3000;
 export const FEED_COOLDOWN_MS = 5000;
 
 interface Kind {
@@ -77,8 +78,6 @@ export class Aquarium {
   private t = 0;
   private nextBubble = 0;
   private excitedUntil = 0;
-  /** 이 시각(scene time 이 아닌 Date.now) 전에는 또 먹이를 줄 수 없다 */
-  feedReadyAt = 0;
   /** 어항 안쪽 (월드 유닛) */
   private x0: number;
   private x1: number;
@@ -152,10 +151,8 @@ export class Aquarium {
     return shelf ? new Aquarium(scene, shelf) : null;
   }
 
-  /** 먹이 주기: 수면 가운데쯤(wx 근처)에 먹이가 뿌려져 천천히 가라앉는다 */
-  feed(now: number, aroundX?: number) {
-    if (now < this.feedReadyAt) return false;
-    this.feedReadyAt = now + FEED_COOLDOWN_MS;
+  /** 먹이 주기: 수면의 aroundX 근처에 먹이가 뿌려져 천천히 가라앉는다 (쿨타임은 방 전체 잠금이 맡는다) */
+  feed(aroundX?: number) {
     const cx = Phaser.Math.Clamp(aroundX ?? (this.x0 + this.x1) / 2, this.x0 + 25, this.x1 - 25);
     for (let i = 0; i < 8; i++) {
       this.flakes.push({
@@ -166,7 +163,18 @@ export class Aquarium {
         c: [0xc89a5a, 0xb0743e, 0xd9b27a][i % 3]!,
       });
     }
-    return true;
+  }
+
+  /** 월드 좌표가 어항 실루엣 안인가 (씬 클릭에서 직접 맞춰 본다) */
+  contains(wx: number, wy: number) {
+    const area = this.hit.input?.hitArea as Phaser.Geom.Polygon | undefined;
+    return !!area && Phaser.Geom.Polygon.Contains(area, wx, wy);
+  }
+
+  /** 진열장 칸 범위와 앞 바닥 줄 (사람이 서서 밥을 주는 곳) */
+  get front() {
+    const s = this.shelf;
+    return { c0: s.col, c1: s.col + s.w - 1, row: s.row + s.d };
   }
 
   /** 클릭한 화면(월드) x → 어항 안 x (앞뒤는 어항 가운데로 친다: sx = x - y) */

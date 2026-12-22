@@ -41,9 +41,9 @@ type Pt = { col: number; row: number };
 
 /** 쓰다듬기 / 츄르: 이 동안은 돌아다니지 않고 반응한다 */
 export type CatReaction = 'pet' | 'treat';
-const REACT_MS: Record<CatReaction, number> = { pet: 4000, treat: 3200 };
-/** 츄르는 한 마리당 이 간격으로만 */
-export const TREAT_COOLDOWN_MS = 10_000;
+export const CAT_REACT_MS: Record<CatReaction, number> = { pet: 4000, treat: 3200 };
+/** 같은 고양이에게 다시 할 수 있기까지 (반응 시작부터, 방 전체 공통: 잠금의 until) */
+export const CAT_COOLDOWN_MS: Record<CatReaction, number> = { pet: 5000, treat: 10_000 };
 const HEART_LIFE = 1400;
 
 /** 작은 픽셀 하트 (5×5) */
@@ -79,8 +79,6 @@ export class CatSprite extends Phaser.GameObjects.Container {
   private stick: Phaser.GameObjects.Graphics;
   private stickKey = '';
   private talk: Phaser.GameObjects.Text;
-  /** 이 시각 전에는 츄르를 또 줄 수 없다 (Date.now 기준) */
-  treatReadyAt = 0;
   col = 0;
   row = 0;
 
@@ -169,19 +167,25 @@ export class CatSprite extends Phaser.GameObjects.Container {
     return { to: p, lookAt: null };
   }
 
+  /** 월드 좌표가 이 고양이 클릭 영역(setInteractive 의 사각형) 안인가 */
+  contains(wx: number, wy: number) {
+    return wx >= this.x - 15 && wx <= this.x + 15 && wy >= this.y - 28 && wy <= this.y + 2;
+  }
+
   /** 2층 짝 중 지금 자는 차례인가 */
   isSleeping(now: number) {
     return PAIR.includes(this.def.id) && CatSprite.sleeperAt(now) === this.def.id;
   }
 
   /**
-   * 쓰다듬기 / 츄르 주기. toward 는 바라볼 곳(보통 플레이어 위치).
+   * 쓰다듬기 / 츄르 주기. toward 는 바라볼 곳(한 사람의 위치). now 는 반응을 시작한 시각(내 시계)이라
+   * 다른 사람이 조금 전에 시작한 반응이면 과거 시각이 와서 남은 만큼만 보인다.
+   * 쿨타임·누가 하는지는 방 전체 잠금(multiplayer/interact)이 정한다.
    * 자는 고양이는 쓰다듬어도 식빵 자세 그대로 하트만 나오고, 츄르는 일어나 앉아 먹은 뒤 다시 잔다.
    */
   react(kind: CatReaction, toward: Pt | null, now: number) {
     const face = toward ?? { col: this.col + 1, row: this.row + 1 }; // 없으면 카메라 쪽
-    this.reaction = { kind, start: now, until: now + REACT_MS[kind], face, sleeping: this.isSleeping(now) };
-    if (kind === 'treat') this.treatReadyAt = now + TREAT_COOLDOWN_MS;
+    this.reaction = { kind, start: now, until: now + CAT_REACT_MS[kind], face, sleeping: this.isSleeping(now) };
     this.nextHeartAt = now;
     this.talk.setText(kind === 'pet' ? '골골' : '할짝할짝').setVisible(true);
   }

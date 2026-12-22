@@ -120,6 +120,11 @@ export class ContextMenu {
     this.box = box;
   }
 
+  /** 월드 좌표가 열린 메뉴 위인가 */
+  contains(wx: number, wy: number) {
+    return !!this.box && this.box.getBounds().contains(wx, wy);
+  }
+
   close() {
     if (!this.box) return;
     this.box.destroy();
