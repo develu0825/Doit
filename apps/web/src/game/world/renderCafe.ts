@@ -384,6 +384,23 @@ function renderFurniture(scene: Phaser.Scene, f: Furniture, glow: GlowLayer, z =
         }
         if (c === 14) box(p, x + 8, y + 8, 35, 14, 12, 10, C.dark); // 계산대
         if (c === 9) for (let i = 0; i < 3; i++) box(p, x + 6 + i * 7, y + 8, 35, 5, 5, 6, C.cream); // 컵
+        if (c === 13) {
+          // 빵 오븐: 짙은 금속 몸체 + 앞문의 따뜻한 불빛
+          box(p, x + 4, y + 4, 35, 18, 15, 16, 0x4a4038);
+          box(p, x + 4, y + 4, 51, 18, 15, 2, C.dark);
+          const yf = y + 4 + 15; // 앞면(+row) 평면
+          p.push({ color: 0x2a1d16, pts: [P(x + 6, yf, 38), P(x + 20, yf, 38), P(x + 20, yf, 49), P(x + 6, yf, 49)] }); // 문틀
+          p.push({ color: 0xffae52, colors: [0xff9838, 0xff9838, 0xffc877, 0xffc877], pts: [P(x + 8, yf, 40), P(x + 18, yf, 40), P(x + 18, yf, 47), P(x + 8, yf, 47)] }); // 유리 너머 불빛
+          box(p, x + 6, y + 3, 50, 14, 1.4, 1.4, C.metal); // 손잡이
+          const [gx, gy] = P(x + 13, yf, 43);
+          glow.fillStyle(0xffa23e, 0.22).fillCircle(gx, gy, 13);
+        }
+        if (c === 15) {
+          // 빵 진열 보드 + 갓 구운 빵 몇 개
+          box(p, x + 3, y + 5, 35, U - 6, 16, 2, C.woodDark);
+          for (const [bx, by, bc] of [[5, 6, 0xcf9450], [13, 5, 0xd89a52], [20, 7, 0xc08444]] as const) box(p, x + bx, y + by, 37, 8, 9, 5, bc);
+          box(p, x + 6, y + 7, 37, 12, 4, 3.5, 0xe3ad63); // 바게트 하나
+        }
       });
       break;
     case 'bookcase':
