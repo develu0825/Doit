@@ -110,26 +110,67 @@ function renderShell(scene: Phaser.Scene, map: CafeMap, glow: GlowLayer) {
   const inPit = (c: number, r: number) => !!pit && c >= pit.c0 && c <= pit.c1 && r >= pit.r0 && r <= pit.r1;
   const inPost = (c: number, r: number) => !!pit && !inPit(c, r) && c >= pit.c0 && c <= pit.c1 + 6 && r >= pit.r0 && r <= pit.r1 + 6;
   const post: Poly[] = [];
+  // 마루는 Canvas 2D 로 평면에 그린 뒤 아이소 바닥면으로 한 번에 투영한다 (수천 개 다각형 대신 이미지 한 장)
+  const RES = 2;
+  const OUT = 2;
+  const floorKey = `floor-${map.floor}`;
+  const floorCached = scene.textures.exists(floorKey); // 층마다 한 번만 그린다
+  const cw = Math.ceil(FW * RES);
+  const ch = Math.ceil(FD * RES);
+  const plane = document.createElement('canvas');
+  plane.width = floorCached ? 1 : cw;
+  plane.height = floorCached ? 1 : ch;
+  const pc = plane.getContext('2d')!;
+  const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
   for (let r = 0; r < rowsAll; r++) {
     for (let c = 0; c < colsAll; c++) {
       const outside = r >= map.rows || c >= map.cols;
       if (inPit(c, r)) continue;
-      const out = inPost(c, r) ? post : p;
+      const toPost = inPost(c, r);
       const x0 = c * U;
       const x1 = (c + 1) * U;
-      // 바깥 바닥은 칸막이에서 멀어질수록 어둠 속으로 (뒤에 얹는 조각은 어둠 레이어 위라 여기서 미리 어둡게)
-      const fade = out === post ? fadeAt(map, (c + 0.5) * U, (r + 0.5) * U) : 0;
+      // 바깥 바닥은 칸막이에서 멀어질수록 어둠 속으로 (뒤에 얹는 조각은 어둠 레이어 위라 미리 어둡게)
+      const fade = toPost ? fadeAt(map, (c + 0.5) * U, (r + 0.5) * U) : 0;
       for (let half = 0; half < 2; half++) {
         const y0 = r * U + half * (U / 2);
         // 2칸짜리 널빤지 느낌: 줄마다 이음새 위치를 엇갈리게
         const plank = Math.floor((c + (r * 2 + half) % 2) / 2);
         const base = shade(C.floor, (hash(plank * 7 + half * 31, r) - 0.5) * 0.08 - (outside ? 0.16 : 0));
         const color = fade ? shade(base, -fade) : base;
-        out.push({ color, pts: [P(x0, y0), P(x1, y0), P(x1, y0 + U / 2), P(x0, y0 + U / 2)] });
-        out.push({ color: shade(color, -0.16), pts: [P(x0, y0 + U / 2 - 0.6), P(x1, y0 + U / 2 - 0.6), P(x1, y0 + U / 2), P(x0, y0 + U / 2)] });
-        if ((c + (r * 2 + half) % 2) % 2 === 0) out.push({ color: shade(color, -0.12), pts: [P(x0, y0), P(x0 + 0.6, y0), P(x0 + 0.6, y0 + U / 2), P(x0, y0 + U / 2)] });
+        const seamStart = (c + (r * 2 + half) % 2) % 2 === 0;
+        if (toPost) {
+          post.push({ color, pts: [P(x0, y0), P(x1, y0), P(x1, y0 + U / 2), P(x0, y0 + U / 2)] });
+          post.push({ color: shade(color, -0.16), pts: [P(x0, y0 + U / 2 - 0.6), P(x1, y0 + U / 2 - 0.6), P(x1, y0 + U / 2), P(x0, y0 + U / 2)] });
+          if (seamStart) post.push({ color: shade(color, -0.12), pts: [P(x0, y0), P(x0 + 0.6, y0), P(x0 + 0.6, y0 + U / 2), P(x0, y0 + U / 2)] });
+          continue;
+        }
+        if (floorCached) continue;
+        pc.fillStyle = css(color);
+        pc.fillRect(x0 * RES, y0 * RES, U * RES + 0.5, (U / 2) * RES + 0.5);
+        pc.fillStyle = css(shade(color, -0.16));
+        pc.fillRect(x0 * RES, (y0 + U / 2 - 0.6) * RES, U * RES + 0.5, 0.6 * RES);
+        if (seamStart) {
+          pc.fillStyle = css(shade(color, -0.12));
+          pc.fillRect(x0 * RES, y0 * RES, 0.6 * RES, (U / 2) * RES);
+        }
       }
     }
+  }
+  {
+    // 평면 (x, y) → 화면 (x - y, (x + y) / 2)
+    const minX = -FD;
+    const minY = 0;
+    const tw = Math.ceil((FW + FD) * OUT);
+    const th = Math.ceil(((FW + FD) / 2) * OUT);
+    if (!floorCached) {
+      const tex = scene.textures.createCanvas(floorKey, tw, th)!;
+      const t = tex.context;
+      t.imageSmoothingEnabled = true;
+      t.setTransform(OUT / RES, OUT / (2 * RES), -OUT / RES, OUT / (2 * RES), -minX * OUT, -minY * OUT);
+      t.drawImage(plane, 0, 0);
+      tex.refresh();
+    }
+    scene.add.image(minX, minY, floorKey).setOrigin(0, 0).setDisplaySize(FW + FD, (FW + FD) / 2).setDepth(-1e7 - 1);
   }
   if (post.length) pendingPostFloor = post;
 
@@ -997,13 +1038,26 @@ export function seatItemPolys(
 }
 
 /** 카페 전체를 그린다. 빛 번짐 레이어는 맨 위에 더하기 합성으로 얹는다. */
+/** 개발 중 성능 측정: 단계별 소요 시간 (window.__doitPerf) */
+const perf: Record<string, number> = {};
+const lap = (() => {
+  let t = performance.now();
+  return (name?: string) => {
+    const n = performance.now();
+    if (name) perf[name] = +(n - t).toFixed(1);
+    t = n;
+  };
+})();
+
 export function renderCafe(scene: Phaser.Scene, map: CafeMap) {
+  lap();
   chairRegistry.clear();
   // 공중의 작은 빛(전구, 화면)은 맨 위, 바닥에 고이는 빛은 가구 아래
   const glow = new GlowLayer(scene, 1e6);
   const floorGlow = new GlowLayer(scene, -1e7 + 5);
   shadowLayer = markStatic(scene.add.graphics().setDepth(-1e7 + 4));
   renderShell(scene, map, floorGlow);
+  lap('shell(+창·네온·시계)');
   renderRugs(scene, map);
   renderWarmth(scene, map, glow, floorGlow);
   renderOutsideFade(scene, map);
@@ -1024,7 +1078,10 @@ export function renderCafe(scene: Phaser.Scene, map: CafeMap) {
   }
   renderStairs(scene, map);
   // 정적인 것들은 전부 텍스처로 구워서 매 프레임 비용을 없앤다
-  bakeStatic(scene);
+  lap('가구·소품');
+  bakeStatic(scene, `floor${map.floor}`);
+  lap('굽기');
+  if (import.meta.env.DEV) (window as unknown as { __doitPerf?: object }).__doitPerf = { ...perf };
   return glow;
 }
 

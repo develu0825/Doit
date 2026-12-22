@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
+import { useGameStore } from '../stores/game';
 import Phaser from 'phaser';
+import { PrewarmScene } from './PrewarmScene';
 import { WorldScene } from './WorldScene';
 
 export function PhaserGame() {
@@ -18,11 +20,13 @@ export function PhaserGame() {
         antialias: true,
         transparent: true,
         audio: { noAudio: true },
+        // 핀치·Ctrl+휠(크롬 자체 확대)은 브라우저가 처리하게 둔다
+        input: { mouse: { preventDefaultWheel: false } },
         scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
-        scene: [WorldScene],
+        scene: [PrewarmScene, WorldScene],
       });
       // 개발 중 성능 측정용
-      if (import.meta.env.DEV) (window as unknown as { __doitGame?: Phaser.Game }).__doitGame = game;
+      if (import.meta.env.DEV) Object.assign(window, { __doitGame: game, __doitGameStore: useGameStore });
     });
     return () => {
       cancelled = true;

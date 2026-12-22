@@ -345,10 +345,11 @@ export function createRainWindows(scene: Phaser.Scene, windows: [number, number]
 
   let acc = 0;
   let flash = 0;
+  let turn = 0; // 한 프레임에 창 하나씩만 다시 그린다 (프레임 시간 튐 방지)
   let nextBolt = 8 + Math.random() * 14;
   const tick = (_t: number, delta: number) => {
     acc += delta;
-    if (acc < 50) return; // 20fps 면 빗줄기는 충분히 자연스럽다
+    if (acc < 50 / list.length) return; // 창마다 20fps, 매 갱신은 창 하나만
     const dt = Math.min(acc, 100) / 1000;
     acc = 0;
     nextBolt -= dt;
@@ -357,7 +358,8 @@ export function createRainWindows(scene: Phaser.Scene, windows: [number, number]
       nextBolt = 12 + Math.random() * 22;
     }
     flash = Math.max(0, flash - dt * (flash > 0.5 ? 6 : 2.2));
-    for (const w of list) w.update(dt, flash);
+    list[turn % list.length]!.update(dt * list.length, flash);
+    turn++;
   };
   scene.events.on(Phaser.Scenes.Events.UPDATE, tick);
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.events.off(Phaser.Scenes.Events.UPDATE, tick));

@@ -2,8 +2,11 @@ import Phaser from 'phaser';
 
 /**
  * 정적인 그래픽을 텍스처로 한 번 구워 둔다.
- * Phaser Graphics 는 매 프레임 명령을 다시 실행(삼각형 분할 포함)해서, 수만 개 명령이면 CPU 병목이 된다.
- * 구운 뒤에는 이미지 한 장이라 그리기 비용이 거의 없다.
+ * Phaser Graphics 는 매 프레임 명령을 다시 실행해서 수만 개 명령이면 CPU 병목이 된다.
+ *
+ * - 작은 것들은 텍스처 한 장(아틀라스)에 모아 굽고 프레임으로 잘라 쓴다 (프레임버퍼 하나 → 굽는 시간 대폭 감소)
+ * - 바닥·벽처럼 큰 것만 따로 굽는다
+ * - 층별로 결과를 기억해 두고, 다시 오면 굽지 않고 그대로 쓴다
  */
 
 export interface Bounds {
@@ -35,29 +38,117 @@ export function markStatic<T extends Phaser.GameObjects.Graphics>(g: T): T {
 }
 
 const MAX_TEX = 4096;
+const ATLAS = 4096;
+const BIG = 1024; // 이보다 크면 따로 굽는다
 
-/** 씬의 정적 그래픽을 전부 RenderTexture 로 바꾼다 */
-export function bakeStatic(scene: Phaser.Scene, quality = Math.min(2, (window.devicePixelRatio || 1) * 1.25)) {
-  const list = scene.children.list.slice() as Phaser.GameObjects.GameObject[];
-  let baked = 0;
-  for (const o of list) {
-    if (!(o instanceof Phaser.GameObjects.Graphics) || !STATIC.has(o)) continue;
-    const b = BOUNDS.get(o);
+interface Placed {
+  key: string;
+  frame: string | null;
+  x: number;
+  y: number;
+  scale: number;
+  depth: number;
+  alpha: number;
+  blend: number;
+}
+
+/** 층별로 구운 결과 (같은 순서로 다시 만들면 그대로 재사용) */
+const CACHE = new Map<string, Placed[]>();
+
+export function bakeStatic(scene: Phaser.Scene, cacheKey: string, quality = Math.min(2, (window.devicePixelRatio || 1) * 1.25)) {
+  const list = (scene.children.list.slice() as Phaser.GameObjects.GameObject[]).filter(
+    (o): o is Phaser.GameObjects.Graphics => o instanceof Phaser.GameObjects.Graphics && STATIC.has(o),
+  );
+
+  const cached = CACHE.get(cacheKey);
+  if (cached && cached.length === list.length && cached.every((p) => scene.textures.exists(p.key))) {
+    // 이미 구워 둔 층: 그래픽은 버리고 이미지만 놓는다
+    list.forEach((g, i) => {
+      const p = cached[i]!;
+      const img = p.frame ? scene.add.image(p.x, p.y, p.key, p.frame) : scene.add.image(p.x, p.y, p.key);
+      img.setOrigin(0, 0).setScale(1 / p.scale).setDepth(p.depth).setAlpha(p.alpha).setBlendMode(p.blend);
+      g.destroy();
+    });
+    return;
+  }
+
+  const placed: Placed[] = [];
+  // 아틀라스 줄 단위 배치
+  let atlas: Phaser.Textures.DynamicTexture | null = null;
+  let atlasKey = '';
+  let cx = 0;
+  let cy = 0;
+  let rowH = 0;
+  let atlasN = 0;
+  const newAtlas = () => {
+    atlasKey = `bake-${cacheKey}-atlas-${atlasN++}`;
+    if (scene.textures.exists(atlasKey)) scene.textures.remove(atlasKey);
+    atlas = scene.textures.addDynamicTexture(atlasKey, ATLAS, ATLAS)!;
+    cx = 0;
+    cy = 0;
+    rowH = 0;
+  };
+
+  let bigN = 0;
+  const prof = { bigMs: 0, atlasMs: 0, bigCmds: 0, atlasCmds: 0, n: list.length, big: [] as string[] };
+  list.forEach((g) => {
+    const t0 = performance.now();
+    const b = BOUNDS.get(g);
     if (!b) {
-      o.destroy();
-      continue;
+      placed.push({ key: '__MISSING', frame: null, x: 0, y: 0, scale: 1, depth: 0, alpha: 0, blend: 0 });
+      g.destroy();
+      return;
     }
     const pad = 2;
     const w = b.maxX - b.minX + pad * 2;
     const h = b.maxY - b.minY + pad * 2;
-    // 큰 것(바닥·벽)은 텍스처 한계를 넘지 않게 배율을 낮춘다
-    const S = Math.min(quality, MAX_TEX / w, MAX_TEX / h);
-    const rt = scene.add.renderTexture(b.minX - pad, b.minY - pad, Math.ceil(w * S), Math.ceil(h * S));
-    rt.setOrigin(0, 0).setScale(1 / S).setDepth(o.depth).setAlpha(o.alpha).setBlendMode(o.blendMode);
-    o.setScale(S);
-    rt.draw(o, -(b.minX - pad) * S, -(b.minY - pad) * S);
-    o.destroy();
-    baked++;
-  }
-  return baked;
+    const ox = b.minX - pad;
+    const oy = b.minY - pad;
+
+    if (w > BIG || h > BIG) {
+      // 큰 것(벽·바닥 그림자): 대부분 부드러운 그라디언트라 해상도를 낮춰도 티가 안 난다.
+      // 거대한 텍스처를 만들고 채우는 비용이 크므로 배율을 낮춰 따로 굽는다
+      const S = Math.min(1.1, quality, MAX_TEX / w, MAX_TEX / h);
+      const key = `bake-${cacheKey}-big-${bigN++}`;
+      if (scene.textures.exists(key)) scene.textures.remove(key);
+      const dt = scene.textures.addDynamicTexture(key, Math.ceil(w * S), Math.ceil(h * S))!;
+      g.setScale(S);
+      dt.draw(g, -ox * S, -oy * S);
+      prof.bigMs += performance.now() - t0;
+      prof.bigCmds += g.commandBuffer.length;
+      prof.big.push(`${Math.ceil(w * S)}x${Math.ceil(h * S)}:${g.commandBuffer.length}:${(performance.now() - t0).toFixed(0)}ms`);
+      placed.push({ key, frame: null, x: ox, y: oy, scale: S, depth: g.depth, alpha: g.alpha, blend: g.blendMode as number });
+    } else {
+      const S = quality;
+      const pw = Math.ceil(w * S) + 2;
+      const ph = Math.ceil(h * S) + 2;
+      if (!atlas || cx + pw > ATLAS) {
+        cx = 0;
+        cy += rowH;
+        rowH = 0;
+      }
+      if (!atlas || cy + ph > ATLAS) newAtlas();
+      const a = atlas!;
+      g.setScale(S);
+      a.draw(g, cx - ox * S, cy - oy * S);
+      const frame = `f${placed.length}`;
+      a.add(frame, 0, cx, cy, pw - 2, ph - 2);
+      placed.push({ key: atlasKey, frame, x: ox, y: oy, scale: S, depth: g.depth, alpha: g.alpha, blend: g.blendMode as number });
+      cx += pw;
+      rowH = Math.max(rowH, ph);
+      prof.atlasMs += performance.now() - t0;
+      prof.atlasCmds += g.commandBuffer.length;
+    }
+  });
+
+  list.forEach((g, i) => {
+    const p = placed[i]!;
+    if (p.key !== '__MISSING') {
+      const img = p.frame ? scene.add.image(p.x, p.y, p.key, p.frame) : scene.add.image(p.x, p.y, p.key);
+      img.setOrigin(0, 0).setScale(1 / p.scale).setDepth(p.depth).setAlpha(p.alpha).setBlendMode(p.blend);
+    }
+    if (g.active) g.destroy();
+  });
+  CACHE.set(cacheKey, placed);
+  if (import.meta.env.DEV) (window as unknown as { __doitBake?: object }).__doitBake = prof;
 }

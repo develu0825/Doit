@@ -171,7 +171,8 @@ export class WorldScene extends Phaser.Scene {
       dragging = false;
     });
     this.input.on('wheel', (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => {
-      if (this.narrow) return;
+      // 핀치/Ctrl+휠은 크롬 확대용이라 카페 확대에 쓰지 않는다
+      if (this.narrow || (p.event as WheelEvent | undefined)?.ctrlKey) return;
       this.zoomTarget = Phaser.Math.Clamp(this.zoomTarget * Math.exp(-dy * 0.0018), this.baseZoom, this.baseZoom * 2.6);
       this.zoomAnchor = { x: p.x, y: p.y };
     });
