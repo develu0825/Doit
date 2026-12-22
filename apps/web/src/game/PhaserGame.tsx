@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useGameStore } from '../stores/game';
+import { useAuthStore } from '../stores/auth';
 import Phaser from 'phaser';
 import { PrewarmScene } from './PrewarmScene';
 import { WorldScene } from './WorldScene';
@@ -44,7 +45,7 @@ export function PhaserGame() {
         window.removeEventListener('blur', onBlur);
       });
       // 개발 중 성능 측정용
-      if (import.meta.env.DEV) Object.assign(window, { __doitGame: game, __doitGameStore: useGameStore });
+      if (import.meta.env.DEV) Object.assign(window, { __doitGame: game, __doitGameStore: useGameStore, __doitAuthStore: useAuthStore });
     });
     return () => {
       cancelled = true;

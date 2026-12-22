@@ -87,6 +87,9 @@ export const createProfile = callable<'createProfile'>(async (data, uid) => {
   if (!key) throw new HttpsError('invalid-argument', '닉네임에 보이는 글자가 있어야 해요.');
   const wanted = data.appearance ? requireAppearance(data.appearance) : null;
   const ref = db().doc(`users/${uid}`);
+  // 선점 기록이 없는 예전 계정(중복 막기 전에 만든)과도 겹치지 않게 같은 이름을 직접 찾아본다
+  const same = await db().collection('users').where('name', '==', name).limit(2).get();
+  if (same.docs.some((d) => d.id !== uid)) throw new HttpsError('already-exists', NAME_TAKEN);
   await db().runTransaction(async (tx) => {
     // 읽기
     const snap = await tx.get(ref);

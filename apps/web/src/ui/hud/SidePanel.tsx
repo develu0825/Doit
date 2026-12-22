@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { collection, doc, documentId, getDocs, limit, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, documentId, getDocs, limit, query, where } from 'firebase/firestore';
 import { CAFES, cafeOf, dateKeyKST, isCafeId, normalizeAppearance, type CafeId } from '@doit/shared';
 import { call, errorMessage } from '../../firebase/api';
 import { db } from '../../firebase/client';
@@ -115,7 +115,7 @@ function People() {
   const mySess = useStudyStore((s) => s.session?.status);
   const [users, setUsers] = useState<Record<string, UserDoc>>({});
   const [openUid, setOpenUid] = useState<string | null>(null);
-  const admin = useIsAdmin();
+  const admin = useAuthStore((s) => s.admin);
   const [reload, setReload] = useState(0);
 
   // 멤버 프로필(레벨·연속 기록)은 열 때 한 번 읽는다 (30명씩 나눠서). 어드민은 가입한 사람 전부
@@ -216,7 +216,7 @@ function People() {
               {users[r.uid] && <span>스탯 합 {Object.values(users[r.uid]!.stats ?? {}).reduce((a, b) => a + b, 0)}</span>}
             </div>
           )}
-          {openUid === r.uid && admin && <AssignClass uid={r.uid} current={(() => {
+          {openUid === r.uid && admin && <AssignClass uid={r.uid} me={r.me} name={r.name} current={(() => {
             const c = users[r.uid]?.classId ?? (r.me ? profile?.classId : null);
             return isCafeId(c) ? c : null;
           })()} onDone={() => setReload((n) => n + 1)} />}
@@ -232,21 +232,6 @@ function fmtDur(sec: number) {
   if (m < 1) return '-';
   const h = Math.floor(m / 60);
   return h ? `${h}시간 ${m % 60}분` : `${m}분`;
-}
-
-/** 내가 어드민인지 (config/admins 의 uids) */
-function useIsAdmin() {
-  const uid = useAuthStore((s) => s.uid);
-  const [admin, setAdmin] = useState(false);
-  useEffect(() => {
-    if (!uid) return;
-    return onSnapshot(
-      doc(db, 'config', 'admins'),
-      (snap) => setAdmin(((snap.get('uids') as string[] | undefined) ?? []).includes(uid)),
-      () => setAdmin(false),
-    );
-  }, [uid]);
-  return admin;
 }
 
 /** 여러 사람의 오늘 공부 시간(초). 1분마다 다시 읽는다 (작업 기록은 1분마다 쌓인다) */
@@ -276,9 +261,25 @@ function useTodaySec(uids: string[]) {
 }
 
 /** 어드민: 이 사람의 반 정하기 (미정이면 광장만) */
-function AssignClass({ uid, current, onDone }: { uid: string; current: string | null; onDone: () => void }) {
+function AssignClass({ uid, me, name, current, onDone }: { uid: string; me: boolean; name: string; current: string | null; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  // 중복 가입 정리: 한 번 더 눌러야 지운다 (되돌릴 수 없음, 작업 기록은 남음)
+  const remove = async () => {
+    if (!confirmDelete) return setConfirmDelete(true);
+    setBusy(true);
+    setError(null);
+    try {
+      await call('deleteUserAccount', { uid });
+      onDone();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+      setConfirmDelete(false);
+    }
+  };
   const set = async (classId: CafeId | null) => {
     if (classId === current) return;
     setBusy(true);
@@ -307,6 +308,16 @@ function AssignClass({ uid, current, onDone }: { uid: string; current: string | 
           </button>
         ))}
       </div>
+      {!me && (
+        <button
+          disabled={busy}
+          onClick={remove}
+          onBlur={() => setConfirmDelete(false)}
+          className={`mt-2 rounded-[3px] px-2 py-0.5 text-[11px] outline-none ${confirmDelete ? 'bg-bad/80 text-white' : 'text-dim hover:text-bad'}`}
+        >
+          {confirmDelete ? `정말 ${name} 계정을 지울까요? 한 번 더 누르기` : '계정 지우기 (중복 가입 정리)'}
+        </button>
+      )}
       {error && <p className="mt-1 text-[10px] text-bad">{error}</p>}
     </div>
   );

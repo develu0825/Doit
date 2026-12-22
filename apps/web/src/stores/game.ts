@@ -17,6 +17,8 @@ interface GameState {
   arrivedVia: 'stairs' | 'door' | 'wake' | null;
   /** 다른 곳으로 가는 중 (로딩 화면에 보일 이름). 도착한 씬이 지운다 */
   traveling: string | null;
+  /** 어드민이 다른 반 카페에 들어가 있으면 그 반 id (아니면 우리 반) */
+  visitCafe: string | null;
   /** 자리를 비운 동안 2층에서 자고 있던 자리 (돌아오면 여기서 일어난다) */
   wakeAt: { col: number; row: number; facing: Facing; seated?: boolean } | null;
   away: boolean;
@@ -48,6 +50,7 @@ export const useGameStore = create<GameState>(() => ({
   floor: 0,
   arrivedVia: null,
   traveling: null,
+  visitCafe: null,
   wakeAt: null,
   away: false,
   spectator: false,

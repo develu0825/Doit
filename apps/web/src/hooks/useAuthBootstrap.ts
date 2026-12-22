@@ -20,6 +20,16 @@ export function useAuthBootstrap() {
     [],
   );
 
+  // 어드민인지 (config/admins 의 uids). 반 정하기·계정 지우기·다른 반 들어가기에 쓴다
+  useEffect(() => {
+    if (!uid) return;
+    return onSnapshot(
+      doc(db, 'config', 'admins'),
+      (snap) => useAuthStore.setState({ admin: ((snap.get('uids') as string[] | undefined) ?? []).includes(uid) }),
+      () => useAuthStore.setState({ admin: false }),
+    );
+  }, [uid]);
+
   useEffect(() => {
     if (!uid) return;
     return onSnapshot(doc(db, 'users', uid), (snap) => {

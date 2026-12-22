@@ -19,6 +19,8 @@ export interface Api {
   /** 반(카페) 고르기·바꾸기. 예전 반 멤버에서 빠지고 새 반 멤버가 된다 */
   /** 어드민만: 누구를 어느 반에 넣을지 (null 이면 반 없음 = 광장만) */
   setUserClass: { req: { uid: string; classId: CafeId | null }; res: { ok: true } };
+  /** 어드민만: 중복 가입 등 계정 하나를 지운다 (작업 기록은 남김) */
+  deleteUserAccount: { req: { uid: string }; res: { ok: true } };
   startSession: { req: { category: Category; title: string }; res: { sessionId: string } };
   heartbeat: { req: { sessionId: string }; res: HeartbeatRes };
   pauseSession: { req: { sessionId: string }; res: HeartbeatRes };

@@ -17,6 +17,7 @@ export function WorldPicker() {
   const floor = useGameStore((s) => s.floor);
   // 반이 정해지기 전엔 광장만
   const hasClass = useAuthStore((s) => isCafeId(s.profile?.classId));
+  const visiting = useGameStore((s) => s.visitCafe);
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -38,7 +39,18 @@ export function WorldPicker() {
 
   const go = (to: 0 | 1 | 2 | 3) => {
     setOpen(false);
-    if (to !== useGameStore.getState().floor && !useGameStore.getState().traveling) gameEvents.emit('travel', to);
+    const g = useGameStore.getState();
+    if (g.traveling) return;
+    // "우리 반 카페"를 고르면 다른 반 방문(어드민)은 끝난다
+    if (to === 1 && g.visitCafe) {
+      // 카페 지도는 반마다 같아서, 같은 층이면 방(접속자·채팅)만 우리 반으로 바꾸면 된다
+      useGameStore.setState({ visitCafe: null, ...(g.floor === 1 ? { traveling: '우리 반 카페' } : {}) });
+      if (g.floor === 1) {
+        setTimeout(() => useGameStore.setState({ traveling: null }), 700);
+        return;
+      }
+    }
+    if (to !== g.floor) gameEvents.emit('travel', to);
   };
 
   return (
@@ -52,7 +64,7 @@ export function WorldPicker() {
       {open && (
         <div className="panel absolute bottom-full left-0 mb-1.5 flex w-48 flex-col p-1">
           {PLACES.map((p) => {
-            const here = p.floor === floor;
+            const here = p.floor === floor && !(p.floor === 1 && visiting);
             const locked = p.floor !== 0 && !hasClass;
             return (
               <button

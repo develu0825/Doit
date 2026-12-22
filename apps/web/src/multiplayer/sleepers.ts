@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
-import { collection, documentId, getDocs, query, where } from 'firebase/firestore';
+import { collection, doc, documentId, getDoc, getDocs, query, where } from 'firebase/firestore';
 import { normalizeAppearance, type Appearance, type Equipped } from '@doit/shared';
 import { db } from '../firebase/client';
 import { FACING_ANGLE } from '../game/avatar/model';
 import { buildLounge } from '../game/world/cafe';
 import { useAuthStore } from '../stores/auth';
+import { useGameStore } from '../stores/game';
 import type { PresenceState } from './presence';
 
 /**
@@ -24,10 +25,16 @@ export const useMembersStore = create<{ members: Record<string, Member> }>(() =>
 /** 우리 반 멤버의 이름·외형을 읽어 둔다 (반이 바뀌거나 멤버가 바뀔 때, 그리고 10분마다) */
 export function useClassMembers() {
   const memberKey = useAuthStore((s) => (s.clazz?.memberUids ?? []).join(','));
+  // 어드민이 다른 반에 들어가 있으면 그 반 멤버 (반 문서는 어드민도 읽을 수 있다)
+  const visit = useGameStore((s) => s.visitCafe);
   useEffect(() => {
     let alive = true;
     const load = async () => {
-      const ids = memberKey ? memberKey.split(',') : [];
+      let ids = memberKey ? memberKey.split(',') : [];
+      if (visit) {
+        const c = await getDoc(doc(db, 'classes', visit)).catch(() => null);
+        ids = (c?.get('memberUids') as string[] | undefined) ?? [];
+      }
       const out: Record<string, Member> = {};
       for (let i = 0; i < ids.length; i += 30) {
         const snap = await getDocs(query(collection(db, 'users'), where(documentId(), 'in', ids.slice(i, i + 30)))).catch(() => null);
@@ -44,7 +51,7 @@ export function useClassMembers() {
       alive = false;
       clearInterval(t);
     };
-  }, [memberKey]);
+  }, [memberKey, visit]);
 }
 
 /** 접속해 있지 않은 우리 반 친구들을 2층 빈자리에 자는 모습으로 (접속자처럼 쓸 수 있게) */

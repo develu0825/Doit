@@ -20,19 +20,27 @@ const SEND_MS = 100;
  * 지금 있는 실시간 방: 광장(floor 0)이면 모든 반이 같이 쓰는 PLAZA_ROOM, 아니면 우리 반 카페.
  * 반마다 방이 따로라서 다른 반 사람은 카페 안에서 안 보이고, 광장에서만 만난다.
  */
-export function useRoomId(): string | null {
-  const classId = useAuthStore((s) => s.profile?.classId ?? null);
-  const inPlaza = useGameStore((s) => s.floor === 0);
-  // 반이 아직 없으면(어드민이 정해 주기 전) 광장에만 있을 수 있다
-  if (!isCafeId(classId)) return PLAZA_ROOM;
-  return inPlaza ? PLAZA_ROOM : classId;
+/**
+ * 지금 있는 방: 광장이면 'plaza', 아니면 우리 반(어드민이 다른 반에 들어가 있으면 그 반).
+ * 반이 아직 없으면(어드민이 정해 주기 전) 광장에만 있을 수 있다
+ */
+function roomOf(classId: string | null | undefined, floor: number, visit: string | null): string {
+  if (floor === 0) return PLAZA_ROOM;
+  if (isCafeId(visit)) return visit;
+  return isCafeId(classId) ? classId : PLAZA_ROOM;
 }
 
-/** useRoomId 와 같은 규칙을 훅 밖(게임 씬)에서 쓸 때: 지금 스토어 값으로 한 번 계산한다 */
+export function useRoomId(): string | null {
+  const classId = useAuthStore((s) => s.profile?.classId ?? null);
+  const floor = useGameStore((s) => s.floor);
+  const visit = useGameStore((s) => s.visitCafe);
+  return roomOf(classId, floor, visit);
+}
+
+/** useRoomId 와 같은 규칙을 훅 밖(게임 씬, 채팅 보내기)에서 쓸 때 */
 export function currentRoomId(): string {
-  const classId = useAuthStore.getState().profile?.classId ?? null;
-  if (!classId) return PLAZA_ROOM;
-  return useGameStore.getState().floor === 0 ? PLAZA_ROOM : classId;
+  const g = useGameStore.getState();
+  return roomOf(useAuthStore.getState().profile?.classId, g.floor, g.visitCafe);
 }
 
 /**

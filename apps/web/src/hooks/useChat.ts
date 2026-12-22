@@ -2,9 +2,8 @@ import { useEffect } from 'react';
 import { create } from 'zustand';
 import { limitToLast, onChildAdded, push, query, ref, serverTimestamp } from 'firebase/database';
 import { rtdb } from '../firebase/client';
-import { PLAZA_ROOM } from '@doit/shared';
 import { CHAT_MAX } from '../multiplayer/presence';
-import { useRoomId } from './usePresence';
+import { currentRoomId, useRoomId } from './usePresence';
 import { useAuthStore } from '../stores/auth';
 import { useGameStore } from '../stores/game';
 
@@ -46,11 +45,11 @@ let lastSent = 0;
 export async function sendChat(text: string, showBubble: (t: string) => void) {
   const t = text.replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX);
   const { uid, profile } = useAuthStore.getState();
-  if (!t || !uid || !profile?.classId || Date.now() - lastSent < 800) return false;
+  if (!t || !uid || !profile || Date.now() - lastSent < 800) return false;
   lastSent = Date.now();
   showBubble(t);
-  // 광장에 있으면 모든 반이 같이 보는 광장 채팅으로
-  const room = useGameStore.getState().floor === 0 ? PLAZA_ROOM : profile.classId;
+  // 지금 있는 방의 채팅으로 (광장이면 모든 반 공동, 반이 없어도 광장에서는 말할 수 있다)
+  const room = currentRoomId();
   await push(ref(rtdb, `rooms/${room}/chat`), {
     uid,
     name: (useGameStore.getState().name || profile.name).slice(0, 12),

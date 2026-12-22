@@ -257,7 +257,7 @@ export class WorldScene extends Phaser.Scene {
     gameEvents.on('sit', onSit);
     gameEvents.on('goSeat', onGoSeat);
     // 월드 이동 (P): 광장 / 우리 반 카페 / 2층 라운지
-    const onTravel = (to: Floor) => to !== this.map.floor && (to === 0 || this.myCafe()) && this.travel(to, to === 2 ? 'stairs' : 'door');
+    const onTravel = (to: Floor) => to !== this.map.floor && (to === 0 || this.myCafe() || useGameStore.getState().visitCafe) && this.travel(to, to === 2 ? 'stairs' : 'door');
     gameEvents.on('travel', onTravel);
     // game.destroy() 는 SHUTDOWN 없이 DESTROY 만 보낸다. 둘 다 정리해야 죽은 씬이 구독을 계속 받지 않는다.
     let cleaned = false;
@@ -872,7 +872,9 @@ export class WorldScene extends Phaser.Scene {
 
   /** 문으로 들어왔을 때 설 자리: 그 문 바로 앞, 문에서 멀어지는 쪽을 본다 */
   private doorArrival(): { col: number; row: number; angle: number } | null {
-    const ok = (p: Portal) => !p.cafe || p.cafe === this.myCafe();
+    // 광장에선 방금 나온 카페(어드민이 다른 반에 갔다 왔으면 그 반) 문 앞
+    const from = useGameStore.getState().visitCafe ?? this.myCafe();
+    const ok = (p: Portal) => !p.cafe || p.cafe === from;
     // 방금 있던 곳으로 이어진 문이 있으면 그 문 앞 (1층: 회의룸에서 오면 오른쪽 문, 광장에서 오면 왼쪽 문). 반이 없으면 광장 기본 자리
     const mine = this.map.portals.find((p) => p.to === cameFrom && ok(p)) ?? this.map.portals.find(ok);
     if (!mine) return null;
@@ -884,7 +886,8 @@ export class WorldScene extends Phaser.Scene {
   private usePortal(pt: Portal) {
     this.pendingPortal = null;
     this.exitPending = false;
-    if (pt.cafe && pt.cafe !== this.myCafe()) {
+    const admin = useAuthStore.getState().admin;
+    if (pt.cafe && pt.cafe !== this.myCafe() && !admin) {
       // 다른 반 카페: 문 앞에서 돌아선다
       this.doorReadyAt = this.time.now + 1500;
       this.path = [];
@@ -893,6 +896,8 @@ export class WorldScene extends Phaser.Scene {
       this.time.delayedCall(2200, () => this.player?.setBubble(useGameStore.getState().myBubble));
       return;
     }
+    // 광장의 카페 문으로 들어가면: 우리 반이면 방문 아님, 어드민이 다른 반 문으로 들어가면 그 반 방문
+    if (pt.cafe) useGameStore.setState({ visitCafe: pt.cafe !== this.myCafe() ? pt.cafe : null });
     this.travel(pt.to, 'door');
   }
 

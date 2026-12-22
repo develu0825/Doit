@@ -10,7 +10,9 @@ service cloud.firestore {
       allow write: if false;
     }
     match /classes/{classId} {
-      allow read: if signedIn() && request.auth.uid in resource.data.memberUids;
+      // 반 멤버, 그리고 어드민(다른 반 카페에 들어가 볼 때)
+      allow read: if signedIn() && (request.auth.uid in resource.data.memberUids
+        || request.auth.uid in get(/databases/$(database)/documents/config/admins).data.uids);
       allow write: if false;
     }
     match /sessions/{sid} {
