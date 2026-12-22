@@ -5,6 +5,7 @@ import { useAuthBootstrap } from './hooks/useAuthBootstrap';
 import { useMyBubble, usePauseOnLeave, usePresence } from './hooks/usePresence';
 import { useAutoPresence } from './hooks/useAutoPresence';
 import { useChat } from './hooks/useChat';
+import { useVersionCheck } from './hooks/useVersionCheck';
 import { EMOTES, type PresenceState } from './multiplayer/presence';
 import { useAuthStore } from './stores/auth';
 import { gameEvents, useGameStore } from './stores/game';
@@ -19,6 +20,7 @@ import { TimerDock } from './ui/hud/TimerDock';
 import { StatsWindow } from './ui/hud/StatsWindow';
 import { ChatBox } from './ui/hud/ChatBox';
 import { ActPicker } from './ui/hud/ActPicker';
+import { TravelOverlay, WorldPicker } from './ui/hud/WorldPicker';
 import { SidePanel } from './ui/hud/SidePanel';
 import { PlayerPlate } from './ui/hud/PlayerPlate';
 import { LoginScreen } from './ui/screens/LoginScreen';
@@ -38,6 +40,7 @@ function ScreenFade({ screen }: { screen: string }) {
 
 export function App() {
   useAuthBootstrap();
+  useVersionCheck();
   const { status, profile } = useAuthStore();
   const screen = status === 'loading' || (status === 'signedIn' && profile === undefined) ? 'loading' : status === 'signedOut' ? 'login' : !profile ? 'onboarding' : 'main';
   return (
@@ -175,7 +178,15 @@ function MainScreen() {
           <SidePanel />
         </div>
         <div className="absolute bottom-[132px] left-3 z-10 sm:left-4 min-[1250px]:bottom-4">
-          <ChatBox onBubble={sendEmote} extra={<ActPicker />} />
+          <ChatBox
+            onBubble={sendEmote}
+            extra={
+              <>
+                <ActPicker />
+                <WorldPicker />
+              </>
+            }
+          />
         </div>
         <div className="absolute inset-x-0 bottom-3 flex justify-center px-3 sm:bottom-4">
           <TimerDock onOpen={() => setStatsOpen(true)} />
@@ -185,6 +196,7 @@ function MainScreen() {
         {charOpen && <CharacterWindow onClose={() => setCharOpen(false)} />}
         {shopOpen && <ShopWindow onClose={() => setShopOpen(false)} />}
         {statsOpen && <StatsWindow onClose={() => setStatsOpen(false)} />}
+        <TravelOverlay />
       </div>
     </div>
   );

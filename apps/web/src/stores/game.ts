@@ -12,9 +12,11 @@ interface GameState {
   desk: Desk;
   name: string;
   /** 지금 있는 층 (1: 카페, 2: 라운지) */
-  floor: 1 | 2;
+  floor: 0 | 1 | 2;
   /** 계단으로 막 올라왔/내려왔으면 계단 입구에서 시작 */
-  arrivedVia: 'stairs' | 'wake' | null;
+  arrivedVia: 'stairs' | 'wake' | 'door' | null;
+  /** 다른 곳으로 가는 중 (로딩 화면에 보일 이름). 도착한 씬이 지운다 */
+  traveling: string | null;
   /** 자리를 비운 동안 2층에서 자고 있던 자리 (돌아오면 여기서 일어난다) */
   wakeAt: { col: number; row: number; facing: Facing; seated?: boolean } | null;
   away: boolean;
@@ -44,6 +46,7 @@ export const useGameStore = create<GameState>(() => ({
   name: '',
   floor: 1,
   arrivedVia: null,
+  traveling: null,
   wakeAt: null,
   away: false,
   spectator: false,

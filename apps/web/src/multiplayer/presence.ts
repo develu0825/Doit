@@ -18,7 +18,7 @@ export interface PresenceState {
   pose: Pose;
   seatId: string | null;
   /** 층 (없으면 1층) */
-  floor?: 1 | 2;
+  floor?: 0 | 1 | 2;
   state: 'idle' | 'studying' | 'break';
   category: Category | null;
   title: string | null;

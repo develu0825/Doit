@@ -3,8 +3,18 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+/** 빌드마다 다른 번호. 앱이 /version.json 과 비교해서 새 버전이 나오면 스스로 새로고침한다 */
+const BUILD_ID = Date.now().toString(36);
+
 export default defineConfig({
+  define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
   plugins: [
+    {
+      name: 'doit-version',
+      generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ id: BUILD_ID }) });
+      },
+    },
     react(),
     tailwindcss(),
     VitePWA({

@@ -12,7 +12,7 @@ export class PrewarmScene extends Phaser.Scene {
   }
 
   create() {
-    for (const floor of [1, 2] as const) renderCafe(this, buildFloor(floor));
+    for (const floor of [1, 2, 0] as const) renderCafe(this, buildFloor(floor));
     chairRegistry.clear();
     this.scene.start('World');
   }

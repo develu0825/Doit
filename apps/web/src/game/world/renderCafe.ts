@@ -1,3 +1,4 @@
+import { renderPlaza } from './renderPlaza';
 import Phaser from 'phaser';
 import { UNIT, depthOf, fillPolys, project, shade, boxPolys, softShadow, type BoxFaces, type Poly, type Pt } from '../iso';
 import { bakeStatic, markStatic, trackBounds } from '../bake';
@@ -330,6 +331,9 @@ const SHADOW: Record<Furniture['kind'], [number, number]> = {
   credenza: [0.26, 0],
   daybed: [0.3, 0],
   beanbag: [0.3, 3],
+  tree: [0.3, 0],
+  bench: [0.2, 2],
+  streetLamp: [0.18, 9],
 };
 
 function renderFurniture(scene: Phaser.Scene, f: Furniture, glow: GlowLayer, z = 0) {
@@ -1123,6 +1127,8 @@ const lap = (() => {
 export function renderCafe(scene: Phaser.Scene, map: CafeMap) {
   lap();
   chairRegistry.clear();
+  // 광장은 바깥이라 벽·창·계단 대신 따로 그린다
+  if (map.kind === 'plaza') return renderPlaza(scene, map);
   // 공중의 작은 빛(전구, 화면)은 맨 위, 바닥에 고이는 빛은 가구 아래
   const glow = new GlowLayer(scene, 1e6);
   const floorGlow = new GlowLayer(scene, -1e7 + 5);
