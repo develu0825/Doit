@@ -62,6 +62,7 @@ export function usePresence(emote: PresenceState['emote']) {
         name: g.name,
         appearance: g.appearance,
         equipped: g.equipped,
+        desk: g.desk,
         col: Math.round(g.pos.col * 100) / 100,
         row: Math.round(g.pos.row * 100) / 100,
         facing: g.pos.facing,

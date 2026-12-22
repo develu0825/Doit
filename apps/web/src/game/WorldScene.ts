@@ -7,7 +7,7 @@ import { findPath } from './path';
 import { buildFloor, type CafeMap } from './world/cafe';
 import { cafeBounds, chairRegistry, renderCafe, seatItemPolys } from './world/renderCafe';
 import { FACING_DELTA, STEP_HEIGHT, type Seat } from './world/types';
-import { normalizeAppearance } from '@doit/shared';
+import { normalizeAppearance, normalizeDesk, type Desk } from '@doit/shared';
 import { gameEvents, useGameStore } from '../stores/game';
 import { useRoomStore } from '../stores/room';
 import { bubbleFor, type PresenceState } from '../multiplayer/presence';
@@ -50,8 +50,8 @@ export class WorldScene extends Phaser.Scene {
   private cats: CatSprite[] = [];
   /** 바리스타: 카운터 뒤를 오가며 음료를 만든다 */
   private baristaTask = { target: 11.5, busyUntil: 0 };
-  /** 사람이 앉은 자리 책상 위 소품 (노트북, 커피, 에어팟) */
-  private seatItems = new Map<string, { g: Phaser.GameObjects.Graphics; working: boolean }>();
+  /** 사람이 앉은 자리 책상 위 소품 (그 사람이 고른 노트북, 음료). key 가 바뀌면 다시 그린다 */
+  private seatItems = new Map<string, { g: Phaser.GameObjects.Graphics; key: string }>();
 
   constructor() {
     super('World');
@@ -691,16 +691,16 @@ export class WorldScene extends Phaser.Scene {
 
   // ── 앉은 자리 소품 ──────────────────────────────────────
   private syncSeatItems(meWorking: boolean) {
-    const want = new Map<string, boolean>();
+    const want = new Map<string, { working: boolean; desk: Desk }>();
     if (this.map.floor === 2) meWorking = false;
-    if (this.seat && this.map.floor === 1) want.set(this.seat.id, meWorking);
+    if (this.seat && this.map.floor === 1) want.set(this.seat.id, { working: meWorking, desk: useGameStore.getState().desk });
     for (const { state } of this.remotes.values()) {
       if (state.pose !== 'sit' && state.pose !== 'work') continue; // 자는 사람(2층)은 소품 없음
       // 자리 id 대신 실제로 앉은 위치의 자리를 쓴다 (맵 버전이 다른 클라이언트가 있어도 소품이 엉뚱한 곳에 안 생기게)
       const c = Math.floor(state.col);
       const r = Math.floor(state.row);
       const seat = this.map.seats.find((s) => s.col === c && s.row === r);
-      if (seat) want.set(seat.id, state.state === 'studying');
+      if (seat) want.set(seat.id, { working: state.state === 'studying', desk: normalizeDesk(state.desk) });
     }
     for (const [id, item] of this.seatItems) {
       if (!want.has(id)) {
@@ -709,12 +709,13 @@ export class WorldScene extends Phaser.Scene {
         this.seatItems.delete(id);
       }
     }
-    for (const [id, working] of want) {
+    for (const [id, { working, desk }] of want) {
+      const key = `${working ? 1 : 0}|${desk.laptop}|${desk.drink}`;
       const cur = this.seatItems.get(id);
-      if (cur && cur.working === working) continue;
+      if (cur && cur.key === key) continue;
       const seat = this.map.seats.find((s) => s.id === id);
       if (!seat) continue;
-      const { polys, depthCol, depthRow, depthBias } = seatItemPolys(this.map, seat, working);
+      const { polys, depthCol, depthRow, depthBias } = seatItemPolys(this.map, seat, working, desk);
       const g = cur?.g ?? this.add.graphics();
       g.clear();
       fillPolys(g, polys);
@@ -724,7 +725,7 @@ export class WorldScene extends Phaser.Scene {
         g.setAlpha(0).setY(-6);
         this.tweens.add({ targets: g, alpha: 1, y: 0, duration: 260, ease: 'Back.easeOut' });
       }
-      this.seatItems.set(id, { g, working });
+      this.seatItems.set(id, { g, key });
     }
   }
 

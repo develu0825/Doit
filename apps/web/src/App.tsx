@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CAFE_ID, normalizeAppearance } from '@doit/shared';
+import { CAFE_ID, normalizeAppearance, normalizeDesk } from '@doit/shared';
 import { PhaserGame } from './game/PhaserGame';
 import { useAuthBootstrap } from './hooks/useAuthBootstrap';
 import { useMyBubble, usePauseOnLeave, usePresence } from './hooks/usePresence';
@@ -83,8 +83,8 @@ function useSyncGame() {
   const profile = useAuthStore((s) => s.profile);
   const status = useStudyStore((s) => s.session?.status);
   useEffect(() => {
-    if (profile) useGameStore.setState({ appearance: normalizeAppearance(profile.appearance), name: profile.name, equipped: profile.equipped ?? {} });
-  }, [profile?.appearance, profile?.name, JSON.stringify(profile?.equipped ?? {})]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (profile) useGameStore.setState({ appearance: normalizeAppearance(profile.appearance), name: profile.name, equipped: profile.equipped ?? {}, desk: normalizeDesk(profile.desk) });
+  }, [profile?.appearance, profile?.name, JSON.stringify(profile?.equipped ?? {}), profile?.desk?.laptop, profile?.desk?.drink]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     useGameStore.setState({ locked: status === 'active' });
   }, [status]);

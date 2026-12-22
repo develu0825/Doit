@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { leaveAndSignOut } from '../../hooks/usePresence';
 import { doc, updateDoc } from 'firebase/firestore';
-import { STATS, STAT_DESC, STAT_LABELS, levelFromXp, normalizeAppearance, statLevelFromMinutes, totalStat, type Appearance, type Stat } from '@doit/shared';
+import { STATS, STAT_DESC, STAT_LABELS, levelFromXp, normalizeAppearance, normalizeDesk, statLevelFromMinutes, totalStat, type Appearance, type Desk, type Stat } from '@doit/shared';
 import { db } from '../../firebase/client';
 import { call, errorMessage } from '../../firebase/api';
 import { useAuthStore } from '../../stores/auth';
 import type { Facing } from '../../game/avatar/model';
 import { AvatarCanvas } from '../AvatarCanvas';
 import { AppearanceEditor } from '../AppearanceEditor';
+import { DeskPicker } from '../DeskPicker';
 import { Icon, STAT_ICON } from '../Icon';
 import { Bar, Button, Modal } from '../kit';
 
@@ -15,8 +16,9 @@ const FACINGS: Facing[] = ['pr', 'pc', 'nr', 'nc'];
 
 export function CharacterWindow({ onClose }: { onClose: () => void }) {
   const { uid, profile } = useAuthStore();
-  const [tab, setTab] = useState<'stats' | 'look'>('stats');
+  const [tab, setTab] = useState<'stats' | 'look' | 'desk'>('stats');
   const [look, setLook] = useState<Appearance>(() => normalizeAppearance(profile?.appearance));
+  const [desk, setDesk] = useState<Desk>(() => normalizeDesk(profile?.desk));
   const [facing, setFacing] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,6 +38,8 @@ export function CharacterWindow({ onClose }: { onClose: () => void }) {
     }
   };
   const lookChanged = JSON.stringify(look) !== JSON.stringify(normalizeAppearance(profile.appearance));
+  const savedDesk = normalizeDesk(profile.desk);
+  const deskChanged = desk.laptop !== savedDesk.laptop || desk.drink !== savedDesk.drink;
 
   return (
     <Modal onClose={onClose} title="캐릭터">
@@ -72,6 +76,9 @@ export function CharacterWindow({ onClose }: { onClose: () => void }) {
             <button className={`chip ${tab === 'look' ? 'on' : ''}`} onClick={() => setTab('look')}>
               외형
             </button>
+            <button className={`chip ${tab === 'desk' ? 'on' : ''}`} onClick={() => setTab('desk')}>
+              책상
+            </button>
           </div>
 
           {tab === 'stats' ? (
@@ -100,6 +107,13 @@ export function CharacterWindow({ onClose }: { onClose: () => void }) {
                   </li>
                 ))}
               </ul>
+            </>
+          ) : tab === 'desk' ? (
+            <>
+              <DeskPicker value={desk} onChange={setDesk} />
+              <Button className="mt-4 w-full" icon="save" disabled={busy || !deskChanged} onClick={() => run(() => call('setDesk', desk))}>
+                저장
+              </Button>
             </>
           ) : (
             <>

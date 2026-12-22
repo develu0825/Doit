@@ -1,5 +1,5 @@
 import type { Timestamp } from 'firebase/firestore';
-import type { Appearance, Category, Equipped, SessionStatus, Stat, PauseReason } from '@doit/shared';
+import type { Appearance, Category, Desk, Equipped, SessionStatus, Stat, PauseReason } from '@doit/shared';
 
 export interface UserDoc {
   name: string;
@@ -18,6 +18,8 @@ export interface UserDoc {
   appearance?: Appearance;
   inventory?: string[];
   equipped?: Equipped;
+  /** 앉을 때 책상에 놓이는 노트북·음료 (서버 setDesk 로만 씀) */
+  desk?: Desk;
 }
 
 export interface ClassDoc {

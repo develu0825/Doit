@@ -2,6 +2,7 @@ import type { Category, Stat } from './subjects';
 import type { Appearance } from './avatar';
 import type { Slot } from './items';
 import type { SessionStatus } from './session';
+import type { DrinkId, LaptopId } from './desk';
 
 /** 모두가 들어오는 카페 하나 (반을 나누지 않는다). Firestore classes/{CAFE_ID}, RTDB rooms/{CAFE_ID} */
 export const CAFE_ID = 'cafe';
@@ -20,6 +21,8 @@ export interface Api {
   allocateStat: { req: { stat: Stat; points: number }; res: { ok: true } };
   buyItem: { req: { itemId: string }; res: { ok: true } };
   equipItem: { req: { slot: Slot; itemId: string | null }; res: { ok: true } };
+  /** 앉을 때 책상에 놓이는 노트북·음료 고르기 */
+  setDesk: { req: { laptop: LaptopId; drink: DrinkId }; res: { ok: true } };
 }
 
 export interface HeartbeatRes {
