@@ -22,6 +22,11 @@ service cloud.firestore {
       allow write: if false;
     }
     // inviteCodes, sessionSecrets, names, looks 는 규칙이 없으므로 클라이언트 접근 불가 (서버 전용).
+    // 어드민 목록: 누구나 읽어서(내가 어드민인지 화면에 쓰려고) 확인만, 쓰기는 콘솔·관리 스크립트로만
+    match /config/{doc} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
     match /items/{itemId} {
       allow read: if true;
       allow write: if false;

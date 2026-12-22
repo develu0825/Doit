@@ -1,6 +1,5 @@
 import { FieldValue, type DocumentSnapshot, type Transaction } from 'firebase-admin/firestore';
 import {
-  CAFE_ID,
   STATS,
   appearanceKey,
   isDrinkId,
@@ -11,7 +10,6 @@ import {
   type Appearance,
 } from '@doit/shared';
 import { callable, db, HttpsError, requireString } from './util';
-import { addMember, requireCafeId } from './classes';
 
 /*
  * 닉네임과 외형(기본 6가지)은 다른 사람과 겹칠 수 없다.
@@ -88,8 +86,6 @@ export const createProfile = callable<'createProfile'>(async (data, uid) => {
   const key = nicknameKey(name);
   if (!key) throw new HttpsError('invalid-argument', '닉네임에 보이는 글자가 있어야 해요.');
   const wanted = data.appearance ? requireAppearance(data.appearance) : null;
-  // 새로 만들 때 들어갈 반 (안 보내면 예전처럼 3반 'cafe'). 이미 있는 프로필이면 무시한다 (반 바꾸기는 enterCafe)
-  const classId = data.classId === undefined || data.classId === null ? CAFE_ID : requireCafeId(data.classId);
   const ref = db().doc(`users/${uid}`);
   await db().runTransaction(async (tx) => {
     // 읽기
@@ -123,7 +119,8 @@ export const createProfile = callable<'createProfile'>(async (data, uid) => {
     const zeros = Object.fromEntries(STATS.map((s) => [s, 0]));
     tx.set(ref, {
       name,
-      classId,
+      // 반은 어드민이 정해 준다. 그 전엔 광장만
+      classId: null,
       activeSessionId: null,
       level: 1,
       xp: 0,
@@ -138,8 +135,6 @@ export const createProfile = callable<'createProfile'>(async (data, uid) => {
       equipped: {},
       createdAt: FieldValue.serverTimestamp(),
     });
-    // 만들자마자 고른 반 카페 멤버로
-    addMember(tx, classId, uid);
   });
   return { ok: true };
 });

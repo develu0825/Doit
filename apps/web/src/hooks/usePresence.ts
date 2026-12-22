@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { onOtherTabBye, otherTabOpen, sayBye } from './tabs';
 import { onChildAdded, onChildChanged, onChildRemoved, onDisconnect, onValue, ref, remove, serverTimestamp, set, update, type DatabaseReference } from 'firebase/database';
 import { signOut } from 'firebase/auth';
 import { PLAZA_ROOM, normalizeAppearance } from '@doit/shared';
@@ -22,7 +23,8 @@ const SEND_MS = 100;
 export function useRoomId(): string | null {
   const classId = useAuthStore((s) => s.profile?.classId ?? null);
   const inPlaza = useGameStore((s) => s.floor === 0);
-  if (!classId) return null;
+  // 반이 아직 없으면(어드민이 정해 주기 전) 광장에만 있을 수 있다
+  if (!classId) return PLAZA_ROOM;
   return inPlaza ? PLAZA_ROOM : classId;
 }
 
@@ -63,11 +65,11 @@ export function usePresence(emote: PresenceState['emote']) {
 
   // 보내기
   useEffect(() => {
-    if (!roomId || !classId || !uid) return;
+    if (!roomId || !uid) return;
     const inPlaza = roomId === PLAZA_ROOM;
     const me = ref(rtdb, `rooms/${roomId}/presence/${uid}`);
     // 광장에 있을 때만: 탭을 닫으면 우리 반 카페 2층에서 자는 모습으로 남길 자리
-    const home = inPlaza ? ref(rtdb, `rooms/${classId}/presence/${uid}`) : null;
+    const home = inPlaza && classId ? ref(rtdb, `rooms/${classId}/presence/${uid}`) : null;
     myPresence = me;
     myHome = home;
     // 마지막으로 보낸 값 (필드별 JSON). 바뀐 필드만 보낸다
@@ -84,7 +86,7 @@ export function usePresence(emote: PresenceState['emote']) {
         appearance: g.appearance,
         equipped: g.equipped,
         desk: g.desk,
-        classId,
+        classId: classId ?? undefined,
         col: Math.round(g.pos.col * 100) / 100,
         row: Math.round(g.pos.row * 100) / 100,
         facing: g.pos.facing,
@@ -161,6 +163,13 @@ export function usePresence(emote: PresenceState['emote']) {
       if (home && (g.name !== prev.name || g.appearance !== prev.appearance || g.equipped !== prev.equipped || g.desk !== prev.desk) && homeKey(g) !== armedKey) armHome();
     });
     const offStudy = useStudyStore.subscribe(schedule);
+    // 같은 계정의 다른 탭이 닫히면 그 탭이 남긴 "자러 감"을 덮어쓴다 (서버가 끊김을 처리하는 시점이 조금 늦을 수 있어 몇 번)
+    const resend = () => {
+      if (!alive) return;
+      sent = null;
+      flush();
+    };
+    const offBye = onOtherTabBye(() => [0, 1500, 4000].forEach((ms) => setTimeout(resend, ms)));
     emitEmote = schedule;
     flush();
 
@@ -169,6 +178,7 @@ export function usePresence(emote: PresenceState['emote']) {
       offConn();
       offGame();
       offStudy();
+      offBye();
       if (timer) clearTimeout(timer);
       emitEmote = null;
       if (myPresence === me) myPresence = null;
@@ -286,6 +296,10 @@ export function usePauseOnLeave() {
     refresh();
     const t = setInterval(refresh, 10 * 60_000);
     const onHide = () => {
+      // 다른 Doit 탭이 열려 있으면 작업은 그 탭에서 계속된다
+      const others = otherTabOpen();
+      sayBye();
+      if (others) return;
       const sess = useStudyStore.getState().session;
       if (!token || sess?.status !== 'active') return;
       navigator.sendBeacon(LEAVE_URL, JSON.stringify({ token, sessionId: sess.id }));

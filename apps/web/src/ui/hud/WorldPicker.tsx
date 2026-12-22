@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useAuthStore } from '../../stores/auth';
 import { gameEvents, useGameStore } from '../../stores/game';
 
 /** 갈 수 있는 곳: 광장(모든 반 공동), 우리 반 카페, 2층 라운지 */
@@ -12,6 +13,8 @@ const PLACES: { floor: 0 | 1 | 2; label: string; desc: string }[] = [
 export function WorldPicker() {
   const [open, setOpen] = useState(false);
   const floor = useGameStore((s) => s.floor);
+  // 반이 정해지기 전엔 광장만
+  const hasClass = useAuthStore((s) => !!s.profile?.classId);
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -48,10 +51,12 @@ export function WorldPicker() {
         <div className="panel absolute bottom-full left-0 mb-1.5 flex w-48 flex-col p-1">
           {PLACES.map((p) => {
             const here = p.floor === floor;
+            const locked = p.floor !== 0 && !hasClass;
             return (
               <button
                 key={p.floor}
-                disabled={here}
+                disabled={here || locked}
+                title={locked ? '어드민이 반을 정해 주면 갈 수 있어요' : undefined}
                 onClick={() => go(p.floor)}
                 className="flex flex-col items-start rounded-md px-2.5 py-1.5 text-left outline-none transition-colors hover:bg-white/5 disabled:cursor-default disabled:hover:bg-transparent"
               >
@@ -59,7 +64,7 @@ export function WorldPicker() {
                   {p.label}
                   {here && <span className="ml-1.5 text-[10px] text-dim">지금 여기</span>}
                 </span>
-                <span className="text-[10px] text-dim">{p.desc}</span>
+                <span className="text-[10px] text-dim">{locked ? '반이 정해지면 열려요' : p.desc}</span>
               </button>
             );
           })}

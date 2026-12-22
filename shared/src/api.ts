@@ -13,13 +13,14 @@ export const CAFE_ID = 'cafe';
 export interface Api {
   /**
    * 새 프로필 만들기 또는 이름 바꾸기. 닉네임·외형은 다른 사람과 겹치면 already-exists.
-   * classId 는 새로 만들 때만 쓴다 (없으면 3반 'cafe'). 반 바꾸기는 enterCafe
+   * 새 사람은 반이 없다 (광장만). 반은 어드민이 setUserClass 로 정한다
    */
-  createProfile: { req: { name: string; appearance?: Appearance; classId?: CafeId }; res: { ok: true } };
+  createProfile: { req: { name: string; appearance?: Appearance }; res: { ok: true } };
   /** 외형 바꾸기. 다른 사람과 6가지가 모두 같으면 already-exists */
   updateAppearance: { req: { appearance: Appearance }; res: { ok: true } };
   /** 반(카페) 고르기·바꾸기. 예전 반 멤버에서 빠지고 새 반 멤버가 된다 */
-  enterCafe: { req: { classId: CafeId }; res: { classId: CafeId } };
+  /** 어드민만: 누구를 어느 반에 넣을지 (null 이면 반 없음 = 광장만) */
+  setUserClass: { req: { uid: string; classId: CafeId | null }; res: { ok: true } };
   startSession: { req: { category: Category; title: string }; res: { sessionId: string } };
   heartbeat: { req: { sessionId: string }; res: HeartbeatRes };
   pauseSession: { req: { sessionId: string }; res: HeartbeatRes };

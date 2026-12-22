@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { isCafeId, normalizeAppearance, normalizeDesk, type CafeId } from '@doit/shared';
+import { normalizeAppearance, normalizeDesk } from '@doit/shared';
 import { PhaserGame } from './game/PhaserGame';
 import { useAuthBootstrap } from './hooks/useAuthBootstrap';
 import { useMyBubble, usePauseOnLeave, usePresence } from './hooks/usePresence';
@@ -12,6 +12,7 @@ import { gameEvents, useGameStore } from './stores/game';
 import { call, errorMessage } from './firebase/api';
 import { askNotificationOnce, studyAction, useStudySession } from './hooks/useStudySession';
 import { useStudyStore } from './stores/study';
+import { useAutoStore } from './stores/auto';
 import { Banners } from './ui/hud/Banners';
 import { CharacterWindow } from './ui/hud/CharacterWindow';
 import { FocusCheckModal } from './ui/hud/FocusCheckModal';
@@ -25,7 +26,7 @@ import { SidePanel } from './ui/hud/SidePanel';
 import { PlayerPlate } from './ui/hud/PlayerPlate';
 import { Button } from './ui/kit';
 import { LoginScreen } from './ui/screens/LoginScreen';
-import { ClassPicker, OnboardingScreen } from './ui/screens/OnboardingScreen';
+import { OnboardingScreen } from './ui/screens/OnboardingScreen';
 
 /** 화면이 바뀌거나 다른 탭에서 돌아오면 어둠에서 서서히 밝아진다 */
 function ScreenFade({ screen }: { screen: string }) {
@@ -65,40 +66,7 @@ function Screen() {
   }
   if (status === 'signedOut') return <LoginScreen />;
   if (!profile) return <OnboardingScreen />;
-  if (!isCafeId(profile.classId)) return <PickClass />;
   return <MainScreen />;
-}
-
-/** 반이 없거나 예전 반에 있던 계정: 반을 골라야 카페에 들어간다 */
-function PickClass() {
-  const [pick, setPick] = useState<CafeId | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const go = async () => {
-    if (!pick) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await call('enterCafe', { classId: pick });
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="flex h-full items-center justify-center bg-[#1a120d] p-4">
-      <div className="panel pop-in w-full max-w-sm p-6">
-        <h2 className="mb-2 font-[family-name:var(--font-pixel-big)] text-lg">반 고르기</h2>
-        <p className="mb-4 text-xs text-muted">우리 반 카페로 들어가요. 반마다 카페가 따로 있고, 밖의 광장에서는 다른 반 친구도 만나요.</p>
-        <ClassPicker value={pick} onChange={setPick} />
-        <Button className="mt-5 w-full" icon="play" disabled={!pick || busy} onClick={go}>
-          {busy ? '들어가는 중' : '카페 들어가기'}
-        </Button>
-        {error && <p className="mt-2 text-xs text-bad">{error}</p>}
-      </div>
-    </div>
-  );
 }
 
 /** React 상태 → 게임 씬 (외형, 이름, 공부 중 자리 고정) */
@@ -140,6 +108,38 @@ function MainScreen() {
     return () => {
       a();
       b();
+    };
+  }, []);
+
+  // 1층 자리에 앉아 있는데 작업이 멈춰 있으면 다시 이어 간다
+  // (같은 계정의 다른 탭이 닫히며 멈췄거나, 서버 응답이 엇갈린 경우). 집중 체크를 놓쳤거나 자리 비움·딴짓이면 두지 않는다
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const check = () => {
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        const sess = useStudyStore.getState().session;
+        const g = useGameStore.getState();
+        const { idle, ext, desk } = useAutoStore.getState();
+        const playing = (desk && desk !== 'browser' ? desk : ext) === 'play';
+        if (sess?.status !== 'paused' || sess.pauseReason === 'focus_missed') return;
+        if (g.floor !== 1 || !g.seatId || g.away || idle || playing || useStudyStore.getState().busy) return;
+        if (document.visibilityState !== 'visible') return;
+        studyAction(() => call('resumeSession', { sessionId: sess.id }), 'active');
+      }, 1500);
+    };
+    const a = useStudyStore.subscribe(check);
+    const b = useGameStore.subscribe((s, prev) => s.seatId !== prev.seatId && check());
+    // 자리 비움·딴짓이 끝나면 다시 이어 간다
+    const c = useAutoStore.subscribe(check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      a();
+      b();
+      c();
+      document.removeEventListener('visibilitychange', check);
+      if (timer) clearTimeout(timer);
     };
   }, []);
 

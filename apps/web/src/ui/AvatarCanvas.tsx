@@ -16,12 +16,13 @@ export function AvatarCanvas({
   size: number;
   facing?: Facing;
   pose?: Pose;
-  crop?: 'full' | 'head';
+  crop?: 'full' | 'head' | 'face';
   equipped?: Equipped;
 }) {
   const key = JSON.stringify(equipped ?? {});
   const polys = useMemo(() => avatarPolys(appearance, facing, pose, 0, equippedItems(equipped)), [appearance, facing, pose, key]); // eslint-disable-line react-hooks/exhaustive-deps
-  const view = crop === 'head' ? { x0: -13, x1: 13, y0: -66, y1: -38 } : { x0: -26, x1: 26, y0: -72, y1: 6 };
+  // face: 머리 꼭대기보다 얼굴이 보이게 조금 아래를 자른다 (인원 목록 프로필)
+  const view = crop === 'head' ? { x0: -13, x1: 13, y0: -66, y1: -38 } : crop === 'face' ? { x0: -12, x1: 12, y0: -60, y1: -36 } : { x0: -26, x1: 26, y0: -72, y1: 6 };
   return <PolyCanvas polys={polys} size={size} view={view} pad={0} />;
 }
 

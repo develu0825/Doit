@@ -58,37 +58,41 @@ async function freeLook() {
   }
 }
 
-console.log('반별 카페 입장');
-await rejects(A.call('enterCafe', { classId: 'cafe' }), 'failed-precondition', '프로필 없이 입장 거부');
-await rejects(A.call('createProfile', { name: `Cheolsu${RUN}`, classId: 'cafe-2-9' }), 'invalid-argument', '없는 반으로 만들기 거부');
-assert.equal((await admin.doc(`users/${uidA}`).get()).exists, false, '거부되면 프로필도 안 생김');
+console.log('반 정하기 (어드민만)');
+await rejects(A.call('setUserClass', { uid: uidA, classId: 'cafe' }), 'permission-denied', '어드민 아니면 반 정하기 거부 (프로필 전)');
 await A.call('createProfile', { name: `Cheolsu${RUN}` });
 const uidB = B.auth.currentUser.uid;
-await B.call('createProfile', { name: `영희${RUN}`, classId: 'cafe-2-1' });
+await B.call('createProfile', { name: `영희${RUN}` });
 const classId = 'cafe';
-assert.equal((await getDoc(doc(A.db, 'users', uidA))).data().classId, classId, '반을 안 보내면 3반(cafe)');
-assert.equal((await admin.doc(`users/${uidB}`).get()).get('classId'), 'cafe-2-1', '고른 반으로 들어감');
+assert.equal((await getDoc(doc(A.db, 'users', uidA))).data().classId, null, '새 사람은 반 없음 (광장만)');
+await rejects(B.call('setUserClass', { uid: uidB, classId: 'cafe-2-1' }), 'permission-denied', '어드민 아니면 자기 반도 못 정함');
+await rejects(B.call('startSession', { category: 'dev', title: 'x' }), 'failed-precondition', '반 없으면 작업 시작 거부');
+// A 를 어드민으로 (config/admins 는 콘솔·관리 스크립트로만 쓴다)
+await admin.doc('config/admins').set({ uids: [uidA] });
+await rejects(B.call('setUserClass', { uid: uidB, classId }), 'permission-denied', '어드민 목록에 없으면 거부');
 const members = async (id) => (await admin.doc(`classes/${id}`).get()).get('memberUids') ?? [];
+await A.call('setUserClass', { uid: uidB, classId: 'cafe-2-1' });
+assert.equal((await admin.doc(`users/${uidB}`).get()).get('classId'), 'cafe-2-1', '어드민이 정한 반');
 assert.ok((await members('cafe-2-1')).includes(uidB), '1반 멤버');
 assert.equal((await admin.doc('classes/cafe-2-1').get()).get('name'), '2학년 1반');
-assert.ok(!(await members(classId)).includes(uidB), '3반에는 없음');
-await rejects(B.call('enterCafe', { classId: 'plaza' }), 'invalid-argument', '광장·없는 반으로 옮기기 거부');
-await rejects(B.call('enterCafe', {}), 'invalid-argument', '반 없이 옮기기 거부');
-// 반 바꾸기: 예전 반에서 빠지고 새 반에 들어간다
-assert.equal((await B.call('enterCafe', { classId })).classId, classId);
-assert.equal((await admin.doc(`users/${uidB}`).get()).get('classId'), classId);
+await rejects(A.call('setUserClass', { uid: uidB, classId: 'plaza' }), 'invalid-argument', '없는 반 거부');
+await rejects(A.call('setUserClass', { uid: 'nobody-here', classId }), 'not-found', '없는 사람 거부');
+// 반 옮기기: 예전 반에서 빠지고 새 반에 들어간다
+await A.call('setUserClass', { uid: uidB, classId });
+await A.call('setUserClass', { uid: uidA, classId });
 assert.ok(!(await members('cafe-2-1')).includes(uidB), '1반에서 빠짐');
 const cls = (await getDoc(doc(B.db, 'classes', classId))).data();
 assert.ok(cls.memberUids.includes(uidA) && cls.memberUids.includes(uidB));
-// 같은 반을 다시 골라도 그대로 (한 번만 들어 있음)
-await B.call('enterCafe', { classId });
-assert.equal((await members(classId)).filter((u) => u === uidB).length, 1, '같은 반 다시 골라도 중복 없음');
+await A.call('setUserClass', { uid: uidB, classId });
+assert.equal((await members(classId)).filter((u) => u === uidB).length, 1, '같은 반 다시 정해도 중복 없음');
 await rejects(getDoc(doc(B.db, 'classes', 'cafe-2-1')), 'permission-denied', '떠난 반 문서는 못 읽음');
-// 예전 반(목록에 없는 반)에 있던 계정도 반을 골라 옮겨진다
-await admin.doc(`users/${uidB}`).update({ classId: 'old-class' });
-assert.equal((await B.call('enterCafe', { classId })).classId, classId);
-assert.equal((await admin.doc('classes/old-class').get()).exists, false, '없는 예전 반 문서는 만들지 않음');
-console.log('  반 고르기·바꾸기 통과, 2명 모두 3반 카페에 입장');
+// 미정으로 되돌리면 반 문서에서 빠지고 광장만
+await A.call('setUserClass', { uid: uidB, classId: null });
+assert.equal((await admin.doc(`users/${uidB}`).get()).get('classId'), null);
+assert.ok(!(await members(classId)).includes(uidB), '미정이면 반 멤버 아님');
+await A.call('setUserClass', { uid: uidB, classId });
+await rejects(setDoc(doc(B.db, 'config', 'admins'), { uids: [uidB] }), 'permission-denied', '어드민 목록 직접 쓰기 거부');
+console.log('  어드민만 반을 정하고, 정해진 반 카페에만 들어감');
 
 console.log('닉네임·외형 중복 금지');
 const lookA = (await admin.doc(`users/${uidA}`).get()).get('appearance');

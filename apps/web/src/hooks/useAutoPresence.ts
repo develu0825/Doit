@@ -4,6 +4,7 @@ import { FACING_ANGLE } from '../game/avatar/model';
 import type { Seat } from '../game/world/types';
 import { call } from '../firebase/api';
 import { gameEvents, useGameStore } from '../stores/game';
+import { useAuthStore } from '../stores/auth';
 import { useAutoStore, type DeskCategory, type ExtCategory } from '../stores/auto';
 import { useRoomStore } from '../stores/room';
 import { useStudyStore } from '../stores/study';
@@ -40,7 +41,9 @@ export function useAutoPresence() {
       // 자러 가는 건 탭을 닫을 때뿐이다 (usePresence 의 onDisconnect). 딴짓·자리 비움이면 작업만 멈춘다
       if ((idle || cat === 'play') && working) return { w: 'pause', after: idle ? 0 : PLAY_AFTER_MS };
       // 작업 앱(IDE 등)이 앞에 있으면 Doit 탭이 뒤에 보이고 있어도 작업으로 친다
-      if (cat === 'work' && !working && (hidden || desk === 'work')) return { w: 'work', after: WORK_AFTER_MS };
+      // 반이 없으면(광장만) 자동으로 카페에 앉힐 수 없다
+      const hasClass = !!useAuthStore.getState().profile?.classId;
+      if (cat === 'work' && !working && hasClass && (hidden || desk === 'work')) return { w: 'work', after: WORK_AFTER_MS };
       if (!hidden) return { w: 'here', after: 0 };
       // 창을 바꾸는 것만으로는 자지 않는다. 자러 가는 건 탭을 닫을 때 (usePresence 의 onDisconnect)
       return { w: 'keep', after: 0 };

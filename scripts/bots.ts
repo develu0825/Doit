@@ -53,7 +53,13 @@ async function spawn(i: number, sleeper = false): Promise<Bot> {
       appearance = randomAppearance();
     }
   }
-  const classId = CAFE_ID; // 프로필을 만들면 바로 카페로 들어간다
+  // 반은 어드민이 정해 주는데, 봇은 개발용이라 에뮬레이터에 관리자 권한으로 바로 3반을 넣는다
+  const classId = CAFE_ID;
+  await fetch(`http://127.0.0.1:8080/v1/projects/${projectId}/databases/(default)/documents/users/${user.uid}?updateMask.fieldPaths=classId`, {
+    method: 'PATCH',
+    headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: { classId: { stringValue: classId } } }),
+  });
   const me = ref(db, `rooms/${classId}/presence/${user.uid}`);
   await onDisconnect(me).remove();
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { leaveAndSignOut } from '../../hooks/usePresence';
-import { CAFES, cafeOf, isCafeId, STATS, STAT_DESC, STAT_LABELS, levelFromXp, normalizeAppearance, normalizeDesk, statLevelFromMinutes, totalStat, type Appearance, type CafeId, type Desk, type Stat } from '@doit/shared';
+import { cafeOf, STATS, STAT_DESC, STAT_LABELS, levelFromXp, normalizeAppearance, normalizeDesk, statLevelFromMinutes, totalStat, type Appearance, type Desk, type Stat } from '@doit/shared';
 import { call, errorMessage } from '../../firebase/api';
 import { useAuthStore } from '../../stores/auth';
 import type { Facing } from '../../game/avatar/model';
@@ -21,7 +21,6 @@ export function CharacterWindow({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** 반 바꾸기: 고른 반 (한 번 더 눌러야 실제로 옮긴다) */
-  const [moveTo, setMoveTo] = useState<CafeId | null>(null);
   if (!profile || !uid) return null;
 
   const { level, xpInLevel, xpNeeded } = levelFromXp(profile.xp);
@@ -83,41 +82,10 @@ export function CharacterWindow({ onClose }: { onClose: () => void }) {
 
           {tab === 'stats' ? (
             <>
-              {/* 반 바꾸기: 반을 고르고 "반 바꾸기" 를 한 번 더 눌러야 옮긴다 */}
-              <div className="mb-4 rounded-[4px] bg-black/20 px-3 py-2">
-                <div className="mb-1.5 flex items-baseline justify-between text-xs">
-                  <span className="text-dim">우리 반</span>
-                  <span className="text-text">{cafeOf(profile.classId)?.name ?? '반 없음'}</span>
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {CAFES.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      disabled={busy}
-                      title={c.name}
-                      className={`chip ${(moveTo ?? profile.classId) === c.id ? 'on' : ''}`}
-                      onClick={() => setMoveTo(c.id === profile.classId ? null : c.id)}
-                    >
-                      {c.short}
-                    </button>
-                  ))}
-                  {moveTo && isCafeId(moveTo) && moveTo !== profile.classId && (
-                    <Button
-                      size="sm"
-                      disabled={busy}
-                      onClick={() =>
-                        run(async () => {
-                          await call('enterCafe', { classId: moveTo });
-                          setMoveTo(null);
-                        })
-                      }
-                    >
-                      {cafeOf(moveTo)?.short}으로 바꾸기
-                    </Button>
-                  )}
-                </div>
-                {moveTo && moveTo !== profile.classId && <p className="mt-1.5 text-[11px] text-dim">반을 바꾸면 그 반 카페로 옮겨 가요.</p>}
+              {/* 우리 반: 어드민이 정해 준다 */}
+              <div className="mb-4 flex items-baseline justify-between rounded-[4px] bg-black/20 px-3 py-2 text-xs">
+                <span className="text-dim">우리 반</span>
+                <span className={profile.classId ? 'text-text' : 'text-dim'}>{cafeOf(profile.classId)?.name ?? '아직 없음 (어드민이 정해 줘요)'}</span>
               </div>
               <div className="mb-3 flex justify-between text-xs">
                 <span className="text-dim">레벨업마다 포인트 3개</span>

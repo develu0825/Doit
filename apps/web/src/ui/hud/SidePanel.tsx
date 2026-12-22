@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { collection, documentId, getDocs, query, where } from 'firebase/firestore';
-import { cafeOf, normalizeAppearance } from '@doit/shared';
+import { collection, doc, documentId, getDocs, limit, onSnapshot, query, where } from 'firebase/firestore';
+import { CAFES, cafeOf, dateKeyKST, normalizeAppearance, type CafeId } from '@doit/shared';
+import { call, errorMessage } from '../../firebase/api';
 import { db } from '../../firebase/client';
 import type { UserDoc } from '../../firebase/types';
 import type { PresenceState } from '../../multiplayer/presence';
@@ -114,24 +115,31 @@ function People() {
   const mySess = useStudyStore((s) => s.session?.status);
   const [users, setUsers] = useState<Record<string, UserDoc>>({});
   const [openUid, setOpenUid] = useState<string | null>(null);
+  const admin = useIsAdmin();
+  const [reload, setReload] = useState(0);
 
-  // 멤버 프로필(레벨·연속 기록)은 열 때 한 번 읽는다 (30명씩 나눠서)
+  // 멤버 프로필(레벨·연속 기록)은 열 때 한 번 읽는다 (30명씩 나눠서). 어드민은 가입한 사람 전부
   const memberKey = (clazz?.memberUids ?? []).join(',');
   useEffect(() => {
-    const ids = clazz?.memberUids ?? [];
     let alive = true;
     (async () => {
       const out: Record<string, UserDoc> = {};
-      for (let i = 0; i < ids.length; i += 30) {
-        const snap = await getDocs(query(collection(db, 'users'), where(documentId(), 'in', ids.slice(i, i + 30)))).catch(() => null);
+      if (admin) {
+        const snap = await getDocs(query(collection(db, 'users'), limit(500))).catch(() => null);
         snap?.forEach((d) => (out[d.id] = d.data() as UserDoc));
+      } else {
+        const ids = clazz?.memberUids ?? [];
+        for (let i = 0; i < ids.length; i += 30) {
+          const snap = await getDocs(query(collection(db, 'users'), where(documentId(), 'in', ids.slice(i, i + 30)))).catch(() => null);
+          snap?.forEach((d) => (out[d.id] = d.data() as UserDoc));
+        }
       }
       if (alive) setUsers(out);
     })();
     return () => {
       alive = false;
     };
-  }, [memberKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [memberKey, admin, reload]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = useMemo(() => {
     const list: Row[] = [];
@@ -151,17 +159,21 @@ function People() {
     for (const [uid, p] of Object.entries(others)) {
       seen.add(uid);
       const u = users[uid];
-      const cls = p.classId && p.classId !== profile?.classId ? cafeOf(p.classId)?.short : undefined;
+      const cid = p.classId ?? u?.classId;
+      const cls = cid && cid !== profile?.classId ? cafeOf(cid)?.short : undefined;
       list.push({ uid, name: p.name, cls, appearance: p.appearance, level: u?.level ?? null, streak: u?.streak ?? null, me: false, ...statusOf(p) });
     }
     for (const [uid, u] of Object.entries(users)) {
       if (seen.has(uid)) continue;
       // 내가 광장에 있으면 카페 안에 있는 친구는 안 보이므로 오프라인이라고 단정하지 않는다
-      list.push({ uid, name: u.name, appearance: normalizeAppearance(u.appearance), level: u.level, streak: u.streak, me: false, status: myFloor === 0 ? '광장에 없음' : '오프라인', tone: 'off' });
+      const cls = u.classId && u.classId !== profile?.classId ? cafeOf(u.classId)?.short : admin && !u.classId ? '반 없음' : undefined;
+      list.push({ uid, name: u.name, cls, appearance: normalizeAppearance(u.appearance), level: u.level, streak: u.streak, me: false, status: myFloor === 0 ? '광장에 없음' : '오프라인', tone: 'off' });
     }
     const order: Row['tone'][] = ['work', 'rest', 'here', 'sleep', 'off'];
     return list.sort((a, b) => Number(b.me) - Number(a.me) || order.indexOf(a.tone) - order.indexOf(b.tone) || a.name.localeCompare(b.name));
-  }, [myUid, profile, others, users, myPose, myFloor, mySess]);
+  }, [myUid, profile, others, users, myPose, myFloor, mySess, admin]);
+
+  const today = useTodaySec(rows.map((r) => r.uid));
 
   return (
     <ul className="-mx-1 max-h-[min(60vh,420px)] space-y-0.5 overflow-y-auto">
@@ -171,8 +183,8 @@ function People() {
             onClick={() => setOpenUid(openUid === r.uid ? null : r.uid)}
             className={`flex w-full items-center gap-2.5 rounded-[4px] px-1 py-1 text-left outline-none hover:bg-white/[0.05] ${r.tone === 'off' ? 'opacity-55' : ''}`}
           >
-            <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-[4px] bg-black/25">
-              <AvatarCanvas appearance={r.appearance} size={30} crop="head" />
+            <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-[4px] bg-black/25">
+              <AvatarCanvas appearance={r.appearance} size={34} crop="face" />
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex items-baseline gap-1.5">
@@ -188,6 +200,10 @@ function People() {
                 {r.status}
               </span>
             </span>
+            {/* 오늘 공부한 시간 */}
+            <span className={`shrink-0 text-right text-[12px] tabular-nums ${today[r.uid] ? 'text-text' : 'text-dim'}`} title="오늘 공부 시간">
+              {fmtDur(today[r.uid] ?? 0)}
+            </span>
           </button>
           {openUid === r.uid && (
             <div className="mx-1 mb-1 flex gap-4 rounded-[4px] bg-black/20 px-3 py-2 text-[11px] text-muted">
@@ -196,8 +212,95 @@ function People() {
               {users[r.uid] && <span>스탯 합 {Object.values(users[r.uid]!.stats ?? {}).reduce((a, b) => a + b, 0)}</span>}
             </div>
           )}
+          {openUid === r.uid && admin && <AssignClass uid={r.uid} current={users[r.uid]?.classId ?? (r.me ? (profile?.classId ?? null) : null)} onDone={() => setReload((n) => n + 1)} />}
         </li>
       ))}
     </ul>
+  );
+}
+
+/** 3시간 12분 / 45분 / - */
+function fmtDur(sec: number) {
+  const m = Math.floor(sec / 60);
+  if (m < 1) return '-';
+  const h = Math.floor(m / 60);
+  return h ? `${h}시간 ${m % 60}분` : `${m}분`;
+}
+
+/** 내가 어드민인지 (config/admins 의 uids) */
+function useIsAdmin() {
+  const uid = useAuthStore((s) => s.uid);
+  const [admin, setAdmin] = useState(false);
+  useEffect(() => {
+    if (!uid) return;
+    return onSnapshot(
+      doc(db, 'config', 'admins'),
+      (snap) => setAdmin(((snap.get('uids') as string[] | undefined) ?? []).includes(uid)),
+      () => setAdmin(false),
+    );
+  }, [uid]);
+  return admin;
+}
+
+/** 여러 사람의 오늘 공부 시간(초). 1분마다 다시 읽는다 (작업 기록은 1분마다 쌓인다) */
+function useTodaySec(uids: string[]) {
+  const key = [...uids].sort().join(',');
+  const [map, setMap] = useState<Record<string, number>>({});
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      const ids = key ? key.split(',') : [];
+      const day = dateKeyKST(Date.now());
+      const out: Record<string, number> = {};
+      for (let i = 0; i < ids.length; i += 30) {
+        const snap = await getDocs(query(collection(db, 'dailyStats'), where(documentId(), 'in', ids.slice(i, i + 30).map((u) => `${u}_${day}`)))).catch(() => null);
+        snap?.forEach((d) => (out[d.id.slice(0, d.id.lastIndexOf('_'))] = (d.get('totalSec') as number) ?? 0));
+      }
+      if (alive) setMap(out);
+    };
+    load();
+    const t = setInterval(load, 60_000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [key]);
+  return map;
+}
+
+/** 어드민: 이 사람의 반 정하기 (미정이면 광장만) */
+function AssignClass({ uid, current, onDone }: { uid: string; current: string | null; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const set = async (classId: CafeId | null) => {
+    if (classId === current) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await call('setUserClass', { uid, classId });
+      onDone();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mx-1 mb-1.5 rounded-[4px] bg-black/20 px-3 py-2">
+      <div className="mb-1.5 text-[10px] text-dim">반 정하기 (어드민)</div>
+      <div className="flex flex-wrap gap-1">
+        {[null, ...CAFES.map((c) => c.id)].map((id) => (
+          <button
+            key={id ?? 'none'}
+            disabled={busy}
+            onClick={() => set(id)}
+            className={`rounded-[3px] px-2 py-0.5 text-[11px] outline-none ${id === current ? 'bg-[#ffba78] text-[#2a160c]' : 'bg-white/[0.06] text-muted hover:text-text'}`}
+          >
+            {id ? cafeOf(id)!.short : '미정'}
+          </button>
+        ))}
+      </div>
+      {error && <p className="mt-1 text-[10px] text-bad">{error}</p>}
+    </div>
   );
 }

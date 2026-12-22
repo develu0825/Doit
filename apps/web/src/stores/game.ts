@@ -44,7 +44,8 @@ export const useGameStore = create<GameState>(() => ({
   equipped: {},
   desk: DEFAULT_DESK,
   name: '',
-  floor: 1,
+  // 들어오면 모두 광장에서 시작한다
+  floor: 0,
   arrivedVia: null,
   traveling: null,
   wakeAt: null,

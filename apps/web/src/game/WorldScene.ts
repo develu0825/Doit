@@ -227,7 +227,7 @@ export class WorldScene extends Phaser.Scene {
     gameEvents.on('sit', onSit);
     gameEvents.on('goSeat', onGoSeat);
     // 월드 이동 (P): 광장 / 우리 반 카페 / 2층 라운지
-    const onTravel = (to: Floor) => to !== this.map.floor && this.travel(to, to === 2 ? 'stairs' : 'door');
+    const onTravel = (to: Floor) => to !== this.map.floor && (to === 0 || this.myCafe()) && this.travel(to, to === 2 ? 'stairs' : 'door');
     gameEvents.on('travel', onTravel);
     // game.destroy() 는 SHUTDOWN 없이 DESTROY 만 보낸다. 둘 다 정리해야 죽은 씬이 구독을 계속 받지 않는다.
     let cleaned = false;
@@ -774,8 +774,9 @@ export class WorldScene extends Phaser.Scene {
   }
 
   // ── 문·월드 이동 ────────────────────────────────────────
-  private myCafe() {
-    return useAuthStore.getState().profile?.classId ?? 'cafe';
+  /** 우리 반 카페 id (어드민이 정해 주기 전엔 null: 광장만) */
+  private myCafe(): string | null {
+    return useAuthStore.getState().profile?.classId ?? null;
   }
 
   /** 이 칸이 문(앞)이면 그 문 */
@@ -789,7 +790,7 @@ export class WorldScene extends Phaser.Scene {
 
   /** 문으로 들어왔을 때 설 자리: 그 문 바로 앞, 문에서 멀어지는 쪽을 본다 */
   private doorArrival(): { col: number; row: number; angle: number } | null {
-    const mine = this.map.portals.find((p) => !p.cafe || p.cafe === this.myCafe()) ?? this.map.portals[0];
+    const mine = this.map.portals.find((p) => !p.cafe || p.cafe === this.myCafe());
     if (!mine) return null;
     const mid = (mine.range[0] + mine.range[1]) / 2;
     return mine.side === 'col0' ? { col: 1.3, row: mid, angle: 0 } : { col: mid, row: 1.3, angle: Math.PI / 2 };
@@ -803,7 +804,7 @@ export class WorldScene extends Phaser.Scene {
       this.doorReadyAt = this.time.now + 1500;
       this.path = [];
       this.player.setTilePos(pt.side === 'col0' ? 1.1 : this.player.col, pt.side === 'row0' ? 1.1 : this.player.row);
-      this.player.setBubble({ text: `${pt.label}는 그 반만 들어갈 수 있어요` });
+      this.player.setBubble({ text: this.myCafe() ? `${pt.label}는 그 반만 들어갈 수 있어요` : '아직 반이 없어요. 어드민이 정해 주면 열려요' });
       this.time.delayedCall(2200, () => this.player?.setBubble(useGameStore.getState().myBubble));
       return;
     }
