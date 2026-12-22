@@ -9,7 +9,7 @@ import { buildFloor, type CafeMap, type Floor, type Portal } from './world/cafe'
 import { useAuthStore } from '../stores/auth';
 import { cafeBounds, chairRegistry, renderCafe, seatItemPolys } from './world/renderCafe';
 import { FACING_DELTA, STEP_HEIGHT, type Seat } from './world/types';
-import { liveAct, normalizeAppearance, normalizeDesk, type Desk } from '@doit/shared';
+import { isCafeId, liveAct, normalizeAppearance, normalizeDesk, type Desk } from '@doit/shared';
 import { gameEvents, useGameStore } from '../stores/game';
 import { useRoomStore } from '../stores/room';
 import { bubbleFor, type PresenceState } from '../multiplayer/presence';
@@ -778,7 +778,9 @@ export class WorldScene extends Phaser.Scene {
   // ── 문·월드 이동 ────────────────────────────────────────
   /** 우리 반 카페 id (어드민이 정해 주기 전엔 null: 광장만) */
   private myCafe(): string | null {
-    return useAuthStore.getState().profile?.classId ?? null;
+    const c = useAuthStore.getState().profile?.classId;
+    // 예전 구조의 반 id 처럼 지금 없는 반이면 반 없음으로 본다
+    return isCafeId(c) ? c : null;
   }
 
   /** 이 칸이 문(앞)이면 그 문 */

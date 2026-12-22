@@ -1,3 +1,4 @@
+import { isCafeId } from '@doit/shared';
 import { useEffect } from 'react';
 import { buildCafe } from '../game/world/cafe';
 import { FACING_ANGLE } from '../game/avatar/model';
@@ -42,7 +43,7 @@ export function useAutoPresence() {
       if ((idle || cat === 'play') && working) return { w: 'pause', after: idle ? 0 : PLAY_AFTER_MS };
       // 작업 앱(IDE 등)이 앞에 있으면 Doit 탭이 뒤에 보이고 있어도 작업으로 친다
       // 반이 없으면(광장만) 자동으로 카페에 앉힐 수 없다
-      const hasClass = !!useAuthStore.getState().profile?.classId;
+      const hasClass = isCafeId(useAuthStore.getState().profile?.classId);
       if (cat === 'work' && !working && hasClass && (hidden || desk === 'work')) return { w: 'work', after: WORK_AFTER_MS };
       if (!hidden) return { w: 'here', after: 0 };
       // 창을 바꾸는 것만으로는 자지 않는다. 자러 가는 건 탭을 닫을 때 (usePresence 의 onDisconnect)

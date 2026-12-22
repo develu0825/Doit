@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { onOtherTabBye, otherTabOpen, sayBye } from './tabs';
 import { onChildAdded, onChildChanged, onChildRemoved, onDisconnect, onValue, ref, remove, serverTimestamp, set, update, type DatabaseReference } from 'firebase/database';
 import { signOut } from 'firebase/auth';
-import { PLAZA_ROOM, normalizeAppearance } from '@doit/shared';
+import { PLAZA_ROOM, isCafeId, normalizeAppearance } from '@doit/shared';
 import { auth, rtdb, useEmulators } from '../firebase/client';
 import { buildLounge } from '../game/world/cafe';
 import { FACING_ANGLE } from '../game/avatar/model';
@@ -24,7 +24,7 @@ export function useRoomId(): string | null {
   const classId = useAuthStore((s) => s.profile?.classId ?? null);
   const inPlaza = useGameStore((s) => s.floor === 0);
   // 반이 아직 없으면(어드민이 정해 주기 전) 광장에만 있을 수 있다
-  if (!classId) return PLAZA_ROOM;
+  if (!isCafeId(classId)) return PLAZA_ROOM;
   return inPlaza ? PLAZA_ROOM : classId;
 }
 

@@ -123,7 +123,9 @@ function MainScreen() {
         const g = useGameStore.getState();
         const { idle, ext, desk } = useAutoStore.getState();
         const playing = (desk && desk !== 'browser' ? desk : ext) === 'play';
-        if (sess?.status !== 'paused' || sess.pauseReason === 'focus_missed') return;
+        // 집중 체크를 놓쳐 멈춘 경우도, 자리 비움 감지로 지금 컴퓨터를 쓰는 게 확인되면 다시 이어 간다
+        const verified = useAutoStore.getState().idlePerm === 'granted' && !idle;
+        if (sess?.status !== 'paused' || (sess.pauseReason === 'focus_missed' && !verified)) return;
         if (g.floor !== 1 || !g.seatId || g.away || idle || playing || useStudyStore.getState().busy) return;
         if (document.visibilityState !== 'visible') return;
         studyAction(() => call('resumeSession', { sessionId: sess.id }), 'active');

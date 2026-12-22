@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { isCafeId } from '@doit/shared';
 import { useAuthStore } from '../../stores/auth';
 import { gameEvents, useGameStore } from '../../stores/game';
 
@@ -14,7 +15,7 @@ export function WorldPicker() {
   const [open, setOpen] = useState(false);
   const floor = useGameStore((s) => s.floor);
   // 반이 정해지기 전엔 광장만
-  const hasClass = useAuthStore((s) => !!s.profile?.classId);
+  const hasClass = useAuthStore((s) => isCafeId(s.profile?.classId));
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
