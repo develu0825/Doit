@@ -382,7 +382,7 @@ function renderFurniture(scene: Phaser.Scene, f: Furniture, glow: GlowLayer, z =
           const k = hash(c * 13, shelf * 7);
           if (k < 0.16) {
             // 책 몇 권 + 작은 화분 묶음
-            for (let b = 0; b < 3; b++) box(p, x + 4 + b * 3, 3, zz, 2.7, 10, 13 + b, families[1]![b]!, { right: false });
+            for (let b = 0; b < 3; b++) box(p, x + 4 + b * 3, 3, zz, 2.7, 10, 13 + b, families[1]![b]!);
             box(p, x + 17, 4, zz, 8, 8, 7, 0xece6dc);
             box(p, x + 16, 3, zz + 7, 10, 10, 6, C.green);
             continue;
@@ -390,8 +390,8 @@ function renderFurniture(scene: Phaser.Scene, f: Furniture, glow: GlowLayer, z =
           if (k > 0.84) {
             // 눕혀 쌓은 책 + 세운 책 몇 권
             const fam = families[Math.floor(hash(c, shelf) * families.length)]!;
-            for (let i = 0; i < 3; i++) box(p, x + 4 + (i % 2), 3, zz + i * 2.6, 13, 10, 2.4, fam[i]!, { right: false });
-            for (let b = 0; b < 3; b++) box(p, x + 20 + b * 3, 3, zz, 2.7, 10, 14, families[3]![b]!, { right: false });
+            for (let i = 0; i < 3; i++) box(p, x + 4 + (i % 2), 3, zz + i * 2.6, 13, 10, 2.4, fam[i]!);
+            for (let b = 0; b < 3; b++) box(p, x + 20 + b * 3, 3, zz, 2.7, 10, 14, families[3]![b]!);
             continue;
           }
           // 같은 계열 책 묶음 (사이에 살짝 여유)
@@ -403,7 +403,7 @@ function renderFurniture(scene: Phaser.Scene, f: Furniture, glow: GlowLayer, z =
             const baseH = 13 + hash(c + gi, shelf * 2) * 4;
             for (let b = 0; b < n && bx < U - 4; b++) {
               const bw = 2.3 + hash(bx * 5, shelf) * 1;
-              box(p, x + bx, 3, zz, bw, 10, baseH + (hash(b, c + gi) - 0.5) * 2, fam[b % 3]!, { right: false });
+              box(p, x + bx, 3, zz, bw, 10, baseH + (hash(b, c + gi) - 0.5) * 2, fam[b % 3]!);
               bx += bw + 0.25;
             }
             bx += 3 + hash(gi, c) * 3;
@@ -612,6 +612,35 @@ function renderFurniture(scene: Phaser.Scene, f: Furniture, glow: GlowLayer, z =
         box(p, X + S - 6, Y, 8, 6, S, 17, shade(col, -0.06));
         box(p, X, Y + S - 5, 8, S - 6, 5, 9, arm);
       }
+      add(scene, p, depthOf(f.col + 0.5, f.row + 0.5) - 20);
+      break;
+    }
+    case 'daybed': {
+      // 긴 소파(데이베드): 낮은 틀 + 매트리스 + 뒤쪽 등받이 + 머리 쪽(+col) 베개. 누운 사람이 위에 얹히도록 한 덩어리로 낮게
+      const p: Poly[] = [];
+      const x = f.col * U;
+      const y = f.row * U;
+      const w = f.w * U;
+      const col = 0x6f7f9a;
+      box(p, x + 2, y + 3, 0, w - 4, U - 6, 6, 0x5a3c28);
+      box(p, x + 2, y + 3, 6, w - 4, 5, 15, shade(col, -0.12)); // 등받이
+      box(p, x + 2, y + 8, 6, w - 4, U - 11, 5, col); // 매트리스 (윗면 11)
+      box(p, x + w - 12, y + 10, 11, 8, U - 15, 3, 0xefe3c8); // 베개
+      box(p, x + 8, y + 9, 11, 10, U - 13, 1.2, 0xc9a04a); // 발치 담요
+      add(scene, p, depthOf(f.col + 0.5, f.row + 0.5) - 20);
+      break;
+    }
+    case 'beanbag': {
+      // 빈백: 푹 꺼진 자루. 앉는 자리(윗면 6) 뒤로 등받이처럼 불룩하게
+      const p: Poly[] = [];
+      const x = f.col * U;
+      const y = f.row * U;
+      const col = f.facing === 'nc' ? 0xb5683f : 0x5f7f6a;
+      box(p, x + 3, y + 3, 0, U - 6, U - 6, 4, shade(col, -0.12));
+      box(p, x + 4, y + 4, 4, U - 8, U - 8, 2, col);
+      // 등받이: 바라보는 반대쪽에 (nc → +col 쪽, nr → +row 쪽)
+      if (f.facing === 'nc') box(p, x + U - 12, y + 4, 6, 8, U - 8, 9, shade(col, 0.04));
+      else box(p, x + 4, y + U - 12, 6, U - 8, 8, 9, shade(col, 0.04));
       add(scene, p, depthOf(f.col + 0.5, f.row + 0.5) - 20);
       break;
     }

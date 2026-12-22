@@ -19,28 +19,6 @@ function dur(sec: number) {
   return `${Math.floor(sec)}초`;
 }
 
-/** 작업 이름에서 기술 스택 키워드를 뽑는다 */
-const STACK = [
-  ['React', /react|리액트/i],
-  ['TypeScript', /typescript|\bts\b|타입스크립트/i],
-  ['JavaScript', /javascript|\bjs\b|자바스크립트/i],
-  ['Spring', /spring|스프링/i],
-  ['Java', /\bjava\b|자바(?!스크립트)/i],
-  ['Kotlin', /kotlin|코틀린/i],
-  ['Python', /python|파이썬/i],
-  ['Node', /node|노드/i],
-  ['Flutter', /flutter|플러터/i],
-  ['Swift', /swift|스위프트/i],
-  ['Unity', /unity|유니티/i],
-  ['C/C++', /c\+\+|\bc언어|씨언어/i],
-  ['SQL', /sql|데이터베이스|db\b/i],
-  ['Docker', /docker|도커/i],
-  ['AWS', /aws/i],
-  ['Figma', /figma|피그마/i],
-  ['알고리즘', /알고리즘|백준|코테|leetcode|프로그래머스/i],
-  ['Git', /\bgit\b|깃/i],
-] as const;
-
 interface DayRow {
   date: string;
   label: string;
@@ -71,11 +49,20 @@ export function StatsWindow({ onClose }: { onClose: () => void }) {
       .catch(() => setRecent([]));
   }, [uid]);
 
-  const stack = useMemo(() => {
-    const count = new Map<string, number>();
-    for (const s of recent) for (const [name, re] of STACK) if (re.test(s.title ?? '')) count.set(name, (count.get(name) ?? 0) + (s.validSec || 1));
-    return [...count.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n);
-  }, [recent]);
+  // 오늘 가장 많이 작업한 1시간 (10분 칸 6개 묶음)
+  const peak = useMemo(() => {
+    let best = -1;
+    let bestSec = 0;
+    for (let h = 0; h < 24; h++) {
+      let sum = 0;
+      for (let k = 0; k < 6; k++) sum += timeline[String(h * 6 + k)] ?? 0;
+      if (sum > bestSec) {
+        bestSec = sum;
+        best = h;
+      }
+    }
+    return best < 0 ? null : { hour: best, sec: bestSec };
+  }, [timeline]);
 
   const cats = (Object.keys(CATEGORIES) as Category[]).map((c) => ({ c, sec: byCategory[c] ?? 0 })).filter((x) => x.sec > 0);
   const catTotal = cats.reduce((a, x) => a + x.sec, 0);
@@ -190,19 +177,18 @@ export function StatsWindow({ onClose }: { onClose: () => void }) {
             </div>
           </div>
 
-          {/* 내 스택 */}
+          {/* 집중 시간대 */}
           <div>
-            <div className="label mb-1.5">내 스택</div>
-            {stack.length ? (
-              <div className="flex flex-wrap gap-1.5">
-                {stack.map((n) => (
-                  <span key={n} className="chip on cursor-default">
-                    {n}
-                  </span>
-                ))}
-              </div>
+            <div className="label mb-1.5">집중 시간대</div>
+            {peak ? (
+              <>
+                <div className="font-[family-name:var(--font-pixel-big)] text-xl text-text">
+                  {String(peak.hour).padStart(2, '0')}:00 – {String((peak.hour + 1) % 24).padStart(2, '0')}:00
+                </div>
+                <div className="mt-1 text-xs text-muted">오늘 이 시간에 가장 오래 작업했어요 ({dur(peak.sec)})</div>
+              </>
             ) : (
-              <div className="text-xs leading-5 text-dim">작업 이름에 쓴 기술(React, Spring, Python…)이 여기에 모여요</div>
+              <div className="text-xs leading-5 text-dim">자리에 앉아 작업하면 가장 잘 되는 시간이 나와요</div>
             )}
           </div>
         </div>

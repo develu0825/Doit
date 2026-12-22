@@ -85,6 +85,22 @@ function MainScreen() {
   useAwaySleep();
   const sendEmote = (e: string) => setEmote({ e, at: Date.now() });
 
+  // 2층(쉬는 곳)에 있는 동안은 어떤 경로로 왔든 작업 시간이 오르지 않게 멈춘다
+  useEffect(() => {
+    const check = () => {
+      const sess = useStudyStore.getState().session;
+      if (useGameStore.getState().floor === 2 && sess?.status === 'active' && !useStudyStore.getState().busy)
+        studyAction(() => call('pauseSession', { sessionId: sess.id }));
+    };
+    check();
+    const a = useGameStore.subscribe(check);
+    const b = useStudyStore.subscribe(check);
+    return () => {
+      a();
+      b();
+    };
+  }, []);
+
   // 작업 중에 캐릭터를 움직이면 자동으로 쉬기
   useEffect(() => {
     const onLeave = () => {

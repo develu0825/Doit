@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { reuseCanvas, reuseCanvasTexture } from '../reuse';
 
 /**
  * 창밖 풍경: 비 내리는 밤 도시. canvas 2D로 그려서 아이소 벽면(x = 0 평면)에 affine 변환으로 투영한다.
@@ -188,9 +189,7 @@ class RainWindow {
     this.ph = Math.ceil((z1 - z0) * RES);
     this.ox = (y0 - pano.y0) * RES;
     this.oy = (pano.z1 - z1) * RES;
-    this.plane = document.createElement('canvas');
-    this.plane.width = this.pw;
-    this.plane.height = this.ph;
+    this.plane = reuseCanvas(`${key}-plane`, this.pw, this.ph);
     this.pc = this.plane.getContext('2d')!;
 
     // 화면상 평행사변형의 경계 상자
@@ -200,8 +199,7 @@ class RainWindow {
     const maxY = y1 / 2 - z0;
     const tw = Math.ceil((maxX - this.minX) * OUT);
     const th = Math.ceil((maxY - this.minY) * OUT);
-    if (scene.textures.exists(key)) scene.textures.remove(key);
-    this.tex = scene.textures.createCanvas(key, tw, th)!;
+    this.tex = reuseCanvasTexture(scene, key, tw, th);
     scene.add
       .image(this.minX, this.minY, key)
       .setOrigin(0, 0)
@@ -338,9 +336,17 @@ class RainWindow {
 }
 
 /** 창 여러 개를 만들고 30fps로 갱신한다 */
+const PANOS = new Map<string, Panorama>();
+
 export function createRainWindows(scene: Phaser.Scene, windows: [number, number][], z0: number, z1: number, depth: number) {
   const ys = windows.flat();
-  const pano = new Panorama(Math.min(...ys), Math.max(...ys), z0, z1);
+  // 흐린 도시 배경은 만들 때 GPU 블러가 무거워서(0.1초 넘게 멈춤) 한 번만 만들고 계속 쓴다
+  const panoKey = `${Math.min(...ys)},${Math.max(...ys)},${z0},${z1}`;
+  let pano = PANOS.get(panoKey);
+  if (!pano) {
+    pano = new Panorama(Math.min(...ys), Math.max(...ys), z0, z1);
+    PANOS.set(panoKey, pano);
+  }
   const list = windows.map(([a, b], i) => new RainWindow(scene, pano, a, b, z0, z1, depth, `rain-window-${i}`));
 
   let acc = 0;

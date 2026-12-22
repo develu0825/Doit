@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { reuseCanvas, reuseCanvasTexture } from '../reuse';
 import { neonPhrase } from './neonPhrases';
 
 /** 문구가 바뀌는 주기: 20분. 시각으로 정해지므로 모두가 같은 문구를 본다 */
@@ -35,9 +36,7 @@ function rasterize(text: string): { w: number; h: number; px: [number, number][]
 export function createNeonSign(scene: Phaser.Scene, x0: number, x1: number, z0: number, z1: number, depth: number) {
   const pw = Math.ceil((x1 - x0) * RES);
   const ph = Math.ceil((z1 - z0) * RES);
-  const plane = document.createElement('canvas');
-  plane.width = pw;
-  plane.height = ph;
+  const plane = reuseCanvas('neon-plane', pw, ph);
   const pc = plane.getContext('2d')!;
 
   const minX = x0;
@@ -45,8 +44,7 @@ export function createNeonSign(scene: Phaser.Scene, x0: number, x1: number, z0: 
   const minY = x0 / 2 - z1;
   const maxY = x1 / 2 - z0;
   const key = 'neon-sign';
-  if (scene.textures.exists(key)) scene.textures.remove(key);
-  const tex = scene.textures.createCanvas(key, Math.ceil((maxX - minX) * OUT), Math.ceil((maxY - minY) * OUT))!;
+  const tex = reuseCanvasTexture(scene, key, Math.ceil((maxX - minX) * OUT), Math.ceil((maxY - minY) * OUT));
   const img = scene.add.image(minX, minY, key).setOrigin(0, 0).setDisplaySize(maxX - minX, maxY - minY).setDepth(depth);
   // 벽에 번지는 빛
   const halo = scene.add.graphics().setDepth(depth - 0.1).setBlendMode(Phaser.BlendModes.ADD);
