@@ -3,6 +3,7 @@ import { UNIT, depthOf, fillPolys, screenToTile, project } from './iso';
 import { AvatarSprite, facingFromDelta } from './avatar/AvatarSprite';
 import { FACING_ANGLE, shownAct } from './avatar/model';
 import { CATS, CatSprite } from './CatSprite';
+import { sleepersFor, useMembersStore } from '../multiplayer/sleepers';
 import { evictBakedExcept } from './bake';
 import { setupInteractions } from './Interactions';
 import { findPath } from './path';
@@ -243,9 +244,10 @@ export class WorldScene extends Phaser.Scene {
           kb.resetKeys();
         }
       }),
-      useRoomStore.subscribe((s) => this.syncRemotes(s.others)),
+      useRoomStore.subscribe(() => this.syncRemotes(this.withSleepers())),
+      useMembersStore.subscribe(() => this.syncRemotes(this.withSleepers())),
     );
-    this.syncRemotes(useRoomStore.getState().others);
+    this.syncRemotes(this.withSleepers());
     this.player.setBubble(st.myBubble);
     kb.enabled = !st.typing;
     const onSit = () => this.sitNear();
@@ -959,6 +961,13 @@ export class WorldScene extends Phaser.Scene {
       if (seat) set.add(seat.id);
     }
     return set;
+  }
+
+  /** 접속자 + (2층이면) 접속 안 한 우리 반 친구들이 자는 모습 */
+  private withSleepers(): Record<string, PresenceState> {
+    const others = useRoomStore.getState().others;
+    if (this.map.floor !== 2) return others;
+    return { ...sleepersFor(useMembersStore.getState().members, others, useAuthStore.getState().uid), ...others };
   }
 
   private syncRemotes(others: Record<string, PresenceState>) {

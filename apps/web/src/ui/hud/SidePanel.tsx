@@ -167,7 +167,9 @@ function People() {
       if (seen.has(uid)) continue;
       // 내가 광장에 있으면 카페 안에 있는 친구는 안 보이므로 오프라인이라고 단정하지 않는다
       const cls = u.classId && u.classId !== profile?.classId ? cafeOf(u.classId)?.short : admin && !u.classId ? '반 없음' : undefined;
-      list.push({ uid, name: u.name, cls, appearance: normalizeAppearance(u.appearance), level: u.level, streak: u.streak, me: false, status: myFloor === 0 ? '광장에 없음' : '오프라인', tone: 'off' });
+      // 우리 반 친구는 접속 안 해도 2층에서 자고 있다 (sleepers.ts)
+      const sameClass = !!u.classId && u.classId === profile?.classId;
+      list.push({ uid, name: u.name, cls, appearance: normalizeAppearance(u.appearance), level: u.level, streak: u.streak, me: false, status: sameClass ? '나감 · 2층에서 자는 중' : myFloor === 0 ? '광장에 없음' : '오프라인', tone: 'off' });
     }
     const order: Row['tone'][] = ['work', 'rest', 'here', 'sleep', 'off'];
     return list.sort((a, b) => Number(b.me) - Number(a.me) || order.indexOf(a.tone) - order.indexOf(b.tone) || a.name.localeCompare(b.name));
