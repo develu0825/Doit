@@ -182,6 +182,8 @@ export class Aquarium {
     return wx + (this.y0 + this.y1) / 2;
   }
 
+  private frameN = 0;
+
   private update(dt: number) {
     this.t += dt;
     const t = this.t;
@@ -263,7 +265,8 @@ export class Aquarium {
     }
     this.bubbles = this.bubbles.filter((b) => b.z < this.zSurf - 0.5);
 
-    this.draw();
+    // 물고기는 느리게 움직여서 두 프레임에 한 번만 다시 그려도 충분하다 (다각형 수십 개 재구성 절약)
+    if ((this.frameN = (this.frameN + 1) % 2) === 0) this.draw();
   }
 
   private turn(f: Fish, dir: 1 | -1) {

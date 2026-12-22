@@ -303,7 +303,7 @@ export function createRainWindows(scene: Phaser.Scene, windows: [number, number]
   let nextBolt = 8 + Math.random() * 14;
   const tick = (_t: number, delta: number) => {
     acc += delta;
-    if (acc < 50 / list.length) return; // 창마다 20fps, 매 갱신은 창 하나만
+    if (acc < 80 / list.length) return; // 창마다 12fps (천천히 내리는 눈이라 충분), 매 갱신은 창 하나만
     const dt = Math.min(acc, 100) / 1000;
     acc = 0;
     nextBolt -= dt;
