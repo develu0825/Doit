@@ -1,13 +1,13 @@
 import Phaser from 'phaser';
 import { UNIT, depthOf, fillPolys, screenToTile, project } from './iso';
 import { AvatarSprite, facingFromDelta } from './avatar/AvatarSprite';
-import { FACING_ANGLE } from './avatar/model';
+import { FACING_ANGLE, shownAct } from './avatar/model';
 import { CATS, CatSprite } from './CatSprite';
 import { findPath } from './path';
 import { buildFloor, type CafeMap } from './world/cafe';
 import { cafeBounds, chairRegistry, renderCafe, seatItemPolys } from './world/renderCafe';
 import { FACING_DELTA, STEP_HEIGHT, type Seat } from './world/types';
-import { normalizeAppearance } from '@doit/shared';
+import { liveAct, normalizeAppearance } from '@doit/shared';
 import { gameEvents, useGameStore } from '../stores/game';
 import { useRoomStore } from '../stores/room';
 import { bubbleFor, type PresenceState } from '../multiplayer/presence';
@@ -278,6 +278,7 @@ export class WorldScene extends Phaser.Scene {
       const want = this.map.floor === 2 ? (this.seat.rest ?? 'sleep') : locked ? 'work' : 'sit';
       if (this.player.pose !== want) this.player.setPose(want, this.seat.facing);
     }
+    this.updateAct();
     this.player.tick(delta);
     this.updateRemotes(delta);
     this.syncSeatItems(locked);
@@ -285,6 +286,22 @@ export class WorldScene extends Phaser.Scene {
     this.updateSeatHint();
     // 움직이는 동안 자주 기록해야 친구 화면에 늦지 않게 보인다 (실제 전송은 usePresence 가 묶어서)
     if (time - this.lastPublish > 50) this.publish();
+  }
+
+  /**
+   * 동작(춤·기타 등): 서 있거나(앉아서 되는 동작이면 앉아서) 가만히 있는 동안만 이어지고,
+   * 움직이거나 자세가 안 맞거나 시간이 다 되면 끝난다
+   */
+  private updateAct() {
+    const act = useGameStore.getState().act;
+    const a = liveAct(act, Date.now());
+    const ok = a && !this.path.length && shownAct(this.player.pose, a) ? a : null;
+    if (act && !ok) this.stopAct();
+    this.player.setAct(ok);
+  }
+
+  private stopAct() {
+    if (useGameStore.getState().act) useGameStore.setState({ act: null });
   }
 
   // ── 이동 ────────────────────────────────────────────────
@@ -351,6 +368,7 @@ export class WorldScene extends Phaser.Scene {
       findPath(this.map.blocked, start, goal, 6000, this.map.heights, STEP_HEIGHT);
     if (!tiles) return false;
     this.finalGoal = { goal, seat };
+    this.stopAct();
     this.standUp();
     const pts = tiles.map((t) => ({ col: t.col + 0.5, row: t.row + 0.5 }));
     // 바닥을 누른 거면 그 지점까지 정확히 간다
@@ -810,6 +828,9 @@ export class WorldScene extends Phaser.Scene {
       const pose = resting ? state.pose : seated ? (state.state === 'studying' ? 'work' : 'sit') : moving ? 'walk' : 'stand';
       const angle = moving ? r.heading : (state.angle ?? FACING_ANGLE[state.facing]);
       sprite.setPose(pose, seated ? state.facing : angle);
+      // 동작은 멈춰 있을 때만. 시작 시각은 보낸 사람 시계라 내 시계로 바꿔서 본다 (박자는 내 화면에서 돌린다)
+      const senderNow = Number.isFinite(r.offset) ? now - r.offset : now;
+      sprite.setAct(moving ? null : liveAct(state.act, senderNow));
       sprite.tick(delta);
       if (refreshBubble) sprite.setBubble(bubbleFor(state, now));
     }

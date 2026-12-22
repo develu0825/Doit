@@ -10,7 +10,7 @@ const FRESH_MS = 12_000;
  * 왼쪽 아래 채팅. Enter 로 열고 Enter 로 보내고 Esc 로 닫는다.
  * 닫혀 있을 때는 방금 온 메시지만 잠깐 보였다가 사라진다.
  */
-export function ChatBox({ onBubble }: { onBubble: (text: string) => void }) {
+export function ChatBox({ onBubble, extra }: { onBubble: (text: string) => void; /** 채팅 버튼 옆에 붙는 버튼 (동작 등) */ extra?: React.ReactNode }) {
   const msgs = useChatStore((s) => s.msgs);
   const me = useAuthStore((s) => s.uid);
   const [open, setOpen] = useState(false);
@@ -91,12 +91,15 @@ export function ChatBox({ onBubble }: { onBubble: (text: string) => void }) {
           />
         </form>
       ) : (
-        <button
-          onClick={() => setOpen(true)}
-          className="pointer-events-auto w-fit rounded-[3px] bg-[#21170f99] px-2.5 py-1 text-xs text-dim outline-none hover:text-muted"
-        >
-          Enter 채팅
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => setOpen(true)}
+            className="pointer-events-auto w-fit rounded-[3px] bg-[#21170f99] px-2.5 py-1 text-xs text-dim outline-none hover:text-muted"
+          >
+            Enter 채팅
+          </button>
+          {extra}
+        </div>
       )}
     </div>
   );

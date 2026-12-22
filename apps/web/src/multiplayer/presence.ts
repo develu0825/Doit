@@ -1,4 +1,4 @@
-import { CATEGORIES, type Appearance, type Category, type Equipped } from '@doit/shared';
+import { CATEGORIES, type ActState, type Appearance, type Category, type Equipped } from '@doit/shared';
 import type { Facing, Pose } from '../game/avatar/model';
 
 /** rooms/{classId}/presence/{uid} 에 올라가는 실시간 상태 */
@@ -24,6 +24,8 @@ export interface PresenceState {
   studySec: number;
   studyAt: number;
   emote: { e: string; at: number } | null;
+  /** 몸으로 하는 동작 (춤·기타 등). 예전 클라이언트는 모르는 필드라 그냥 무시한다 */
+  act?: ActState | null;
   /** 탭을 닫고 나간 시각. 있으면 2층에서 자는 모습으로 남아 있는 것 (6시간 뒤 서버가 치움) */
   offlineAt?: number;
 }
