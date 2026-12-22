@@ -52,10 +52,13 @@ export function ChatBox({ onBubble }: { onBubble: (text: string) => void }) {
 
   useEffect(() => {
     useGameStore.setState({ typing: open });
-    // visibility 가 풀린 다음 프레임에 포커스해야 확실히 잡힌다
-    const raf = open ? requestAnimationFrame(() => input.current?.focus()) : 0;
+    // visibility 가 풀린 다음 프레임에 포커스하고, 버튼을 눌러 연 경우는 전환(180ms)이 끝난 뒤 한 번 더 잡는다
+    const focus = () => open && document.activeElement !== input.current && input.current?.focus();
+    const raf = open ? requestAnimationFrame(focus) : 0;
+    const late = open ? setTimeout(focus, 200) : undefined;
     return () => {
       cancelAnimationFrame(raf);
+      clearTimeout(late);
       useGameStore.setState({ typing: false });
     };
   }, [open]);
