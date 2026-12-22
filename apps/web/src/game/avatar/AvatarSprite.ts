@@ -45,14 +45,14 @@ export class AvatarSprite extends Phaser.GameObjects.Container {
     this.bubble = scene.add
       .text(0, -AVATAR_HEIGHT - 20, '', {
         ...TEXT_STYLE,
-        fontSize: '10px',
+        fontSize: '11px',
         color: '#f6ead8',
         backgroundColor: '#21170fe6',
         padding: { x: 5, y: 3 },
         strokeThickness: 0,
         align: 'center',
         // 채팅처럼 긴 문장은 줄바꿈 (한글은 띄어쓰기가 없어도 끊기게)
-        wordWrap: { width: 140, useAdvancedWrap: true },
+        wordWrap: { width: 160, useAdvancedWrap: true },
       })
       .setOrigin(0.5, 1)
       .setVisible(false);

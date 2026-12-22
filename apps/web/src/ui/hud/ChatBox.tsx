@@ -53,16 +53,16 @@ export function ChatBox({ onBubble }: { onBubble: (text: string) => void }) {
   const shown = open ? msgs : msgs.filter((m) => now - m.at < FRESH_MS).slice(-5);
 
   return (
-    <div className="pointer-events-none flex w-[min(80vw,300px)] flex-col gap-1.5">
+    <div className="pointer-events-none flex w-[min(86vw,380px)] flex-col gap-1.5">
       {shown.length > 0 && (
         <div
           ref={list}
-          className={`flex flex-col gap-0.5 ${open ? 'panel pointer-events-auto max-h-56 overflow-y-auto px-3 py-2' : ''}`}
+          className={`flex flex-col gap-0.5 ${open ? 'panel pointer-events-auto max-h-72 overflow-y-auto px-3.5 py-2.5' : ''}`}
         >
           {shown.map((m) => (
             <div
               key={m.id}
-              className={`text-[11px] leading-snug break-all ${open ? '' : 'w-fit rounded-[3px] bg-[#21170fcc] px-2 py-0.5'} ${!open && now - m.at > FRESH_MS - 2000 ? 'opacity-40 transition-opacity duration-[2000ms]' : ''}`}
+              className={`text-[13px] leading-snug break-all ${open ? '' : 'w-fit rounded-[3px] bg-[#21170fcc] px-2.5 py-1'} ${!open && now - m.at > FRESH_MS - 2000 ? 'opacity-40 transition-opacity duration-[2000ms]' : ''}`}
             >
               <span className={m.uid === me ? 'text-[#ffba78]' : 'text-muted'}>{m.name}</span>
               <span className="text-text"> {m.text}</span>
@@ -87,13 +87,13 @@ export function ChatBox({ onBubble }: { onBubble: (text: string) => void }) {
             onKeyDown={(e) => e.key === 'Escape' && close()}
             onBlur={() => !text && setOpen(false)}
             placeholder="메시지 (Enter 보내기 · Esc 닫기)"
-            className="panel w-full px-3 py-2 text-xs text-text outline-none placeholder:text-dim"
+            className="panel w-full px-3.5 py-2.5 text-sm text-text outline-none placeholder:text-dim"
           />
         </form>
       ) : (
         <button
           onClick={() => setOpen(true)}
-          className="pointer-events-auto w-fit rounded-[3px] bg-[#21170f99] px-2 py-1 text-[10px] text-dim outline-none hover:text-muted"
+          className="pointer-events-auto w-fit rounded-[3px] bg-[#21170f99] px-2.5 py-1 text-xs text-dim outline-none hover:text-muted"
         >
           Enter 채팅
         </button>

@@ -9,10 +9,10 @@ import { useRoomStore } from '../stores/room';
 import { useStudyStore } from '../stores/study';
 import { studyAction } from './useStudySession';
 
-/** 크롬을 안 보고 있으면 이만큼 뒤에 잔다 */
-const AWAY_AFTER_MS = 5000;
-/** 딴짓 사이트를 이만큼 보고 있으면 잔다 (잠깐 들른 건 봐준다) */
-const PLAY_AFTER_MS = 15_000;
+/** Doit 을 안 보고 있으면 이만큼 뒤에 2층에 가서 잔다 (잠깐 다른 화면 보는 건 봐준다) */
+const AWAY_AFTER_MS = 10 * 60_000;
+/** 딴짓 사이트·앱을 이만큼 계속 보고 있으면 잔다 */
+const PLAY_AFTER_MS = 10 * 60_000;
 /** 작업 사이트를 이만큼 보고 있으면 알아서 작업을 시작한다 */
 const WORK_AFTER_MS = 10_000;
 /** 컴퓨터를 이만큼 안 만지면 자리 비움 (Idle Detection 최소 1분) */
@@ -23,9 +23,9 @@ type Want = 'here' | 'sleep' | 'work' | 'keep';
 /**
  * 지금 무엇을 하고 있는지 보고 캐릭터 상태를 알아서 바꾼다.
  * - 컴퓨터를 5분 넘게 안 만지거나 화면이 잠기면: 작업을 멈추고 2층에서 잔다
- * - (확장 프로그램) 유튜브·디스코드 같은 딴짓 탭을 보고 있으면: 작업을 멈추고 잔다
+ * - 유튜브·디스코드 같은 딴짓을 10분 넘게 하면: 작업을 멈추고 잔다
  * - (확장 프로그램) Doit 을 안 보고 GitHub·백준 같은 작업 탭을 보고 있으면: 1층 빈자리에 앉아 작업을 시작한다
- * - Doit 탭이 숨겨졌고 작업 중이 아니면: 잔다 (작업 중이면 IDE 에 있을 수 있으니 그대로 둔다)
+ * - Doit 탭을 10분 넘게 안 보고 작업 중도 아니면: 잔다 (작업 중이면 IDE 에 있을 수 있으니 그대로 둔다)
  * 탭이 숨겨지면 게임 루프가 멈추므로, 걸어가는 대신 상태만 바꿔서 다른 사람들에게 보이게 한다. 돌아오면 그 자리에서 일어난다.
  */
 export function useAutoPresence() {

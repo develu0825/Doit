@@ -172,7 +172,7 @@ function MainScreen() {
         <div className="absolute top-3 right-3 sm:top-4 sm:right-4">
           <AutoDetectCard />
         </div>
-        <div className="absolute bottom-[132px] left-3 z-10 sm:left-4 min-[1100px]:bottom-4">
+        <div className="absolute bottom-[132px] left-3 z-10 sm:left-4 min-[1250px]:bottom-4">
           <ChatBox onBubble={sendEmote} />
         </div>
         <div className="absolute inset-x-0 bottom-3 flex justify-center px-3 sm:bottom-4">
