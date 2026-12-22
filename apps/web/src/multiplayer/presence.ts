@@ -11,9 +11,8 @@ export interface PresenceState {
   facing: Facing;
   /** 이동 중 바라보는 각도 (없으면 facing) */
   angle?: number;
-  /** 이동 속도 (칸/초). 받는 쪽이 다음 소식이 올 때까지 이만큼 미리 움직여 지연을 숨긴다 */
-  vc?: number;
-  vr?: number;
+  /** 보낸 시각(보낸 사람 시계, ms). 받는 쪽이 이 시각에 맞춰 위치 사이를 이어 그린다 */
+  t?: number;
   pose: Pose;
   seatId: string | null;
   /** 층 (없으면 1층) */
@@ -25,6 +24,8 @@ export interface PresenceState {
   studySec: number;
   studyAt: number;
   emote: { e: string; at: number } | null;
+  /** 탭을 닫고 나간 시각. 있으면 2층에서 자는 모습으로 남아 있는 것 (6시간 뒤 서버가 치움) */
+  offlineAt?: number;
 }
 
 export const EMOTES = ['안녕!', '화이팅', 'ㅋㅋㅋ', '굿', '졸려', '도와줘'] as const;

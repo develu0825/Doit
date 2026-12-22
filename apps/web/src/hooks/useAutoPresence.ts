@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { buildCafe, buildLounge } from '../game/world/cafe';
+import { buildCafe } from '../game/world/cafe';
 import { FACING_ANGLE } from '../game/avatar/model';
 import type { Seat } from '../game/world/types';
 import { call } from '../firebase/api';
@@ -9,8 +9,6 @@ import { useRoomStore } from '../stores/room';
 import { useStudyStore } from '../stores/study';
 import { studyAction } from './useStudySession';
 
-/** Doit 을 안 보고 있으면 이만큼 뒤에 2층에 가서 잔다 (잠깐 다른 화면 보는 건 봐준다) */
-const AWAY_AFTER_MS = 10 * 60_000;
 /** 딴짓 사이트·앱을 이만큼 계속 보고 있으면 잔다 */
 const PLAY_AFTER_MS = 10 * 60_000;
 /** 작업 사이트를 이만큼 보고 있으면 알아서 작업을 시작한다 */
@@ -18,14 +16,14 @@ const WORK_AFTER_MS = 10_000;
 /** 컴퓨터를 이만큼 안 만지면 자리 비움 (Idle Detection 최소 1분) */
 const IDLE_THRESHOLD_MS = 5 * 60_000;
 
-type Want = 'here' | 'sleep' | 'work' | 'keep';
+type Want = 'here' | 'pause' | 'work' | 'keep';
 
 /**
  * 지금 무엇을 하고 있는지 보고 캐릭터 상태를 알아서 바꾼다.
- * - 컴퓨터를 5분 넘게 안 만지거나 화면이 잠기면: 작업을 멈추고 2층에서 잔다
- * - 유튜브·디스코드 같은 딴짓을 10분 넘게 하면: 작업을 멈추고 잔다
+ * - 컴퓨터를 5분 넘게 안 만지거나 화면이 잠기면: 작업만 멈춘다 (자러 가지는 않음)
+ * - 유튜브·디스코드 같은 딴짓을 10분 넘게 하면: 작업만 멈춘다
  * - (확장 프로그램) Doit 을 안 보고 GitHub·백준 같은 작업 탭을 보고 있으면: 1층 빈자리에 앉아 작업을 시작한다
- * - Doit 탭을 10분 넘게 안 보고 작업 중도 아니면: 잔다 (작업 중이면 IDE 에 있을 수 있으니 그대로 둔다)
+ * - 다른 창·탭을 보는 것만으로는 그대로 둔다. Doit 탭을 닫으면 작업을 멈추고 2층에서 잔다 (usePresence)
  * 탭이 숨겨지면 게임 루프가 멈추므로, 걸어가는 대신 상태만 바꿔서 다른 사람들에게 보이게 한다. 돌아오면 그 자리에서 일어난다.
  */
 export function useAutoPresence() {
@@ -39,13 +37,13 @@ export function useAutoPresence() {
       const working = useStudyStore.getState().session?.status === 'active';
       // 데스크톱 도우미가 앱을 알려 주면 그걸 쓰고, 브라우저가 앞이면 탭 종류(확장 프로그램)를 쓴다
       const cat = desk && desk !== 'browser' ? desk : ext;
-      if (idle) return { w: 'sleep', after: 0 };
-      if (cat === 'play') return { w: 'sleep', after: PLAY_AFTER_MS };
+      // 자러 가는 건 탭을 닫을 때뿐이다 (usePresence 의 onDisconnect). 딴짓·자리 비움이면 작업만 멈춘다
+      if ((idle || cat === 'play') && working) return { w: 'pause', after: idle ? 0 : PLAY_AFTER_MS };
       // 작업 앱(IDE 등)이 앞에 있으면 Doit 탭이 뒤에 보이고 있어도 작업으로 친다
       if (cat === 'work' && !working && (hidden || desk === 'work')) return { w: 'work', after: WORK_AFTER_MS };
       if (!hidden) return { w: 'here', after: 0 };
-      if (working) return { w: 'keep', after: 0 };
-      return { w: 'sleep', after: AWAY_AFTER_MS };
+      // 창을 바꾸는 것만으로는 자지 않는다. 자러 가는 건 탭을 닫을 때 (usePresence 의 onDisconnect)
+      return { w: 'keep', after: 0 };
     };
 
     const apply = (w: Want) => {
@@ -55,20 +53,16 @@ export function useAutoPresence() {
           useGameStore.setState({ away: false, arrivedVia: 'wake', seatId: null });
           gameEvents.emit('restartScene');
         }
-      } else if (w === 'sleep') {
-        // 이미 2층에서 자고 있으면 그대로
-        if (g.away && g.floor === 2) return;
-        const seat = freeSeat(buildLounge().seats, 2);
-        if (!seat) return;
-        // 2층으로 가면 작업은 App 쪽에서 알아서 멈춘다
-        placeAt(seat, 2, seat.rest ?? 'sleep');
+      } else if (w === 'pause') {
+        const sess = useStudyStore.getState().session;
+        if (sess?.status === 'active' && !useStudyStore.getState().busy) studyAction(() => call('pauseSession', { sessionId: sess.id }), 'paused');
       } else if (w === 'work') {
         if (useStudyStore.getState().busy) return;
         const seat = g.away && g.floor === 1 && g.seatId ? null : freeSeat(buildCafe().seats, 1);
         if (seat) placeAt(seat, 1, 'work');
         const sess = useStudyStore.getState().session;
-        if (!sess) studyAction(() => call('startSession', { category: 'dev', title: '작업' }));
-        else if (sess.status === 'paused') studyAction(() => call('resumeSession', { sessionId: sess.id }));
+        if (!sess) studyAction(() => call('startSession', { category: 'dev', title: '작업' }), 'active');
+        else if (sess.status === 'paused') studyAction(() => call('resumeSession', { sessionId: sess.id }), 'active');
       }
     };
 
@@ -115,7 +109,7 @@ function freeSeat(seats: Seat[], floor: 1 | 2) {
   return free[Math.floor(Math.random() * free.length)] ?? null;
 }
 
-function placeAt(seat: Seat, floor: 1 | 2, pose: 'sleep' | 'lie' | 'lean' | 'work') {
+function placeAt(seat: Seat, floor: 1 | 2, pose: 'work') {
   useGameStore.setState({
     away: true,
     floor,

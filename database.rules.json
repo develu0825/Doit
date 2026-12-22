@@ -7,7 +7,10 @@
           "$uid": {
             ".write": "auth != null && auth.uid === $uid",
             ".validate": "!newData.exists() || (newData.hasChildren(['name', 'col', 'row', 'state']) && newData.child('name').isString() && newData.child('name').val().length <= 12 && newData.child('col').isNumber() && newData.child('row').isNumber())"
-          }
+          },
+          ".indexOn": [
+            "offlineAt"
+          ]
         },
         "chat": {
           ".read": "auth != null",

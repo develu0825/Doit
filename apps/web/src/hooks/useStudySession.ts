@@ -65,14 +65,19 @@ export function askNotificationOnce() {
   if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
 }
 
-/** 버튼 액션 공통 처리: busy 표시 + 에러 메시지. */
-export async function studyAction(fn: () => Promise<unknown>) {
-  useStudyStore.setState({ busy: true, error: null });
+/**
+ * 버튼 액션 공통 처리: busy 표시 + 에러 메시지.
+ * optimistic 을 주면 서버 답을 기다리지 않고 타이머를 먼저 그 상태로 보여 준다 (실패하면 되돌림).
+ */
+export async function studyAction(fn: () => Promise<unknown>, optimistic?: 'active' | 'paused') {
+  useStudyStore.setState({ busy: true, error: null, ...(optimistic ? { optimistic: { status: optimistic, at: Date.now() } } : {}) });
   try {
     await fn();
   } catch (e) {
-    useStudyStore.setState({ error: errorMessage(e) });
+    useStudyStore.setState({ error: errorMessage(e), optimistic: null });
   } finally {
     useStudyStore.setState({ busy: false });
+    // 세션 문서 변경이 응답보다 살짝 늦게 올 수 있어서 잠깐 뒤에 지운다
+    if (optimistic) setTimeout(() => useStudyStore.setState({ optimistic: null }), 1200);
   }
 }

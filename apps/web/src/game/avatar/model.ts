@@ -6,7 +6,7 @@ export type Facing = 'pc' | 'pr' | 'nc' | 'nr';
 /** work = 앉아서 타이핑, sleep = 책상에 엎드려 잠, lie = 소파에 누워 잠, lean = 빈백에 기대 잠 */
 export type Pose = 'stand' | 'walk' | 'sit' | 'work' | 'sleep' | 'lie' | 'lean';
 
-interface Part {
+export interface Part {
   /** 로컬 좌표: f=앞쪽, s=옆(오른손 +), z=위 */
   f: number;
   s: number;
@@ -197,7 +197,7 @@ const projPt = (x: number, y: number, z: number): [number, number] => [x - y, (x
  * 로컬 상자들을 angle 만큼 돌려서 그린다. 45도 같은 비스듬한 방향도 되도록 상자를 직접 회전·투영한다.
  * 로컬 (f, s): 앞쪽 = (cos, sin), 오른쪽 = (sin, -cos)
  */
-function partsToPolys(parts: Part[], facing: Facing | number): Poly[] {
+export function partsToPolys(parts: Part[], facing: Facing | number): Poly[] {
   const a = typeof facing === 'number' ? facing : FACING_ANGLE[facing];
   const ca = Math.cos(a);
   const sa = Math.sin(a);

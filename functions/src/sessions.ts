@@ -1,4 +1,6 @@
 import { FieldValue, Timestamp, type DocumentReference, type Transaction } from 'firebase-admin/firestore';
+import { getAuth } from 'firebase-admin/auth';
+import { onRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { logger } from 'firebase-functions/v2';
 import {
@@ -217,10 +219,12 @@ export const heartbeat = callable<'heartbeat'>(async (data, uid) => {
   });
 });
 
-export const pauseSession = callable<'pauseSession'>(async (data, uid) => {
+export const pauseSession = callable<'pauseSession'>(async (data, uid) => pauseFor(data.sessionId, uid));
+
+async function pauseFor(sessionId: string, uid: string) {
   const reason = 'user';
   return db().runTransaction(async (tx) => {
-    const { result, commit } = await settle(tx, data.sessionId, uid, Date.now());
+    const { result, commit } = await settle(tx, sessionId, uid, Date.now());
     if (result.status === 'done') throw new HttpsError('failed-precondition', '이미 끝난 세션이에요.');
     if (result.status === 'active') {
       commit({ status: 'paused', pauseReason: reason });
@@ -229,6 +233,26 @@ export const pauseSession = callable<'pauseSession'>(async (data, uid) => {
     commit();
     return toRes(result);
   });
+}
+
+/**
+ * 탭을 닫을 때 브라우저가 보내는 마지막 요청(sendBeacon)으로 작업을 멈춘다.
+ * sendBeacon 은 헤더를 못 붙여서 로그인 토큰을 본문에 담아 오고, 여기서 직접 확인한다.
+ */
+export const pauseOnLeave = onRequest({ cors: true, maxInstances: 2 }, async (req, res) => {
+  try {
+    const body = typeof req.body === 'string' ? JSON.parse(req.body) : JSON.parse(req.rawBody?.toString() || '{}');
+    const { token, sessionId } = body as { token?: string; sessionId?: string };
+    if (typeof token !== 'string' || typeof sessionId !== 'string') {
+      res.status(400).end();
+      return;
+    }
+    const { uid } = await getAuth().verifyIdToken(token);
+    await pauseFor(sessionId, uid).catch(() => null);
+    res.status(204).end();
+  } catch {
+    res.status(401).end();
+  }
 });
 
 export const resumeSession = callable<'resumeSession'>(async (data, uid) => {

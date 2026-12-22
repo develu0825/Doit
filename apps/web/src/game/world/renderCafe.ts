@@ -261,7 +261,8 @@ function renderShell(scene: Phaser.Scene, map: CafeMap, glow: GlowLayer) {
     p.push(onWallR(ax, ax + 48, 76, 90, 0x7f9a74, 0.65));
     p.push(onWallR(ax, ax + 30, 76, 84, 0x5e7a5a, 0.7));
     sconce(false, 8.6 * U);
-    sconce(false, 17.6 * U);
+    // 그림 오른쪽 벽: 벽걸이 어항 (수초·바위만, 물고기 없음)
+    renderAquarium(p, glow, 17.1 * U, 19.4 * U);
     // 시계: 실제 시각을 따라간다
     createWallClock(scene, 7.2 * U, 162);
     // 왼쪽 벽 작은 액자 둘 (문 옆)
@@ -1077,6 +1078,73 @@ export function seatItemPolys(
   p.push(...boxPolys(x + cx - 0.2, y + cy - 0.2, z + 2, 4.9, 4.9, 2.5, 0xa8744a));
   p.push(...boxPolys(x + cx - 0.3, y + cy - 0.3, z + 7, 5.1, 5.1, 1, 0x3a2c26));
   return { polys: liftPolys(p, floorZ), depthCol: col + 0.5, depthRow: row + 0.5, depthBias: floorZ * 2 };
+}
+
+/**
+ * 벽걸이 어항: 받침 선반 → 뒷판 → 모래 → 바위 → 수초 → 물(반투명) → 유리 테두리 → 뚜껑 + 조명.
+ * 뒤에서 앞으로 그려야 겹침이 맞는다. x0~x1 은 오른쪽 뒷벽(y=0) 위 가로 범위.
+ */
+function renderAquarium(p: Poly[], glow: GlowLayer, x0: number, x1: number) {
+  const D = 16; // 벽에서 앞으로 나온 깊이
+  const z0 = 62;
+  const z1 = 104;
+  const w = x1 - x0;
+  // 받침 선반과 까치발
+  box(p, x0 - 4, 0, z0 - 5, w + 8, D + 3, 5, C.woodDark);
+  for (const bx of [x0 + 6, x1 - 9]) box(p, bx, 0, z0 - 15, 3, 9, 10, shade(C.woodDark, -0.15), { top: false });
+  // 뒷판: 물속 깊은 색 (위가 밝게)
+  p.push({ color: 0x2f7480, colors: [0x24525c, 0x24525c, 0x4a9aa3, 0x4a9aa3], pts: [P(x0, 0.5, z0), P(x1, 0.5, z0), P(x1, 0.5, z1), P(x0, 0.5, z1)] });
+  // 모래
+  box(p, x0, 0.5, z0, w, D - 1, 4, 0xd8c49a);
+  // 바위: 뒤 → 앞
+  const rocks: [number, number, number, number, number, number][] = [
+    [0.12, 2, 10, 7, 9, 0x6f7178],
+    [0.2, 5, 7, 6, 5, 0x8a8c93],
+    [0.62, 1.5, 14, 8, 12, 0x5f6168],
+    [0.72, 6, 8, 6, 6, 0x7d7f86],
+    [0.44, 8, 6, 5, 4, 0x9a9ca2],
+  ];
+  // 수초: 마디를 조금씩 비틀어 흔들리는 느낌 (뒤에 있는 것부터)
+  const weeds: [number, number, number, number][] = [
+    [0.08, 3, 30, 0x2f7a4a],
+    [0.3, 2, 36, 0x3f8f5a],
+    [0.36, 6, 24, 0x2a6b42],
+    [0.52, 3, 32, 0x4f9e66],
+    [0.86, 4, 28, 0x3f8f5a],
+    [0.92, 8, 18, 0x2f7a4a],
+  ];
+  type Item = { y: number; draw: () => void };
+  const items: Item[] = [
+    ...rocks.map(([fx, y, rw, rd, rh, c]) => ({ y, draw: () => box(p, x0 + fx * w, y, z0 + 4, rw, rd, rh, c) })),
+    ...weeds.map(([fx, y, h, c]) => ({
+      y,
+      draw: () => {
+        const seg = 6;
+        for (let i = 0, z = z0 + 4; z < z0 + 4 + h; i++, z += seg) {
+          const sway = Math.sin(i * 1.3 + fx * 9) * 1.6;
+          box(p, x0 + fx * w + sway, y, z, 2.2, 2.2, Math.min(seg, z0 + 4 + h - z), shade(c, i * 0.04));
+        }
+        // 잎 몇 장
+        box(p, x0 + fx * w - 2, y, z0 + 4 + h * 0.45, 2.5, 1.5, 4, shade(c, 0.1));
+        box(p, x0 + fx * w + 2.2, y, z0 + 4 + h * 0.7, 2.5, 1.5, 4, shade(c, 0.12));
+      },
+    })),
+  ];
+  items.sort((a, b) => a.y - b.y).forEach((it) => it.draw());
+  // 물: 반투명 (앞면·옆면·윗면). 옆면도 유리라 속이 비쳐 보인다
+  for (const q of boxPolys(x0, 0.5, z0, w, D - 1, z1 - z0 - 6, 0x8fd6e6)) p.push({ ...q, alpha: 0.2 });
+  // 수면 반짝임
+  p.push({ color: 0xd8f4ff, alpha: 0.35, pts: [P(x0 + 4, 1, z1 - 6), P(x1 - 4, 1, z1 - 6), P(x1 - 4, D - 2, z1 - 6), P(x0 + 4, D - 2, z1 - 6)] });
+  // 유리 모서리: 얇은 테두리만 (앞 세로 두 개, 아래 앞쪽, 오른쪽 아래)
+  const rim = 0x2a3034;
+  box(p, x0 - 0.6, D - 1.2, z0, 1.2, 1.2, z1 - z0, rim, { top: false });
+  box(p, x1 - 0.6, D - 1.2, z0, 1.2, 1.2, z1 - z0, rim, { top: false });
+  box(p, x0 - 0.6, D - 1.2, z0, w + 1.2, 1.2, 1.4, rim);
+  box(p, x1 - 0.6, 0, z0, 1.2, D, 1.4, rim);
+  // 뚜껑 (얇게) + 조명
+  box(p, x0 - 1, 0, z1, w + 2, D, 2, 0x3a4045);
+  const [gx, gy] = P((x0 + x1) / 2, D / 2, z1 - 10);
+  glow.fillStyle(0x9fe0ff, 0.12).fillEllipse(gx, gy, w * 1.1, 40);
 }
 
 /** 카페 전체를 그린다. 빛 번짐 레이어는 맨 위에 더하기 합성으로 얹는다. */

@@ -1,8 +1,10 @@
 import { useEffect } from 'react';
-import { onChildAdded, onChildChanged, onChildRemoved, onDisconnect, onValue, ref, remove, set, update, type DatabaseReference } from 'firebase/database';
+import { onChildAdded, onChildChanged, onChildRemoved, onDisconnect, onValue, ref, remove, serverTimestamp, set, update, type DatabaseReference } from 'firebase/database';
 import { signOut } from 'firebase/auth';
 import { normalizeAppearance } from '@doit/shared';
-import { auth, rtdb } from '../firebase/client';
+import { auth, rtdb, useEmulators } from '../firebase/client';
+import { buildLounge } from '../game/world/cafe';
+import { FACING_ANGLE } from '../game/avatar/model';
 import { call } from '../firebase/api';
 import { useAuthStore } from '../stores/auth';
 import { useGameStore } from '../stores/game';
@@ -51,30 +53,12 @@ export function usePresence(emote: PresenceState['emote']) {
     let sent: Record<string, string> | null = null;
     let sentAt = 0;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    let prevPos: { col: number; row: number; t: number } | null = null;
-    let prevV = { vc: 0, vr: 0 };
 
     const snapshot = (): PresenceState => {
       const g = useGameStore.getState();
       const sess = useStudyStore.getState().session;
-      // 속도: 직전 기록 위치와 비교 (멈추면 0)
-      const t = performance.now();
-      let vc = 0;
-      let vr = 0;
-      if (prevPos && t - prevPos.t > 0 && t - prevPos.t < 1000 && g.pos.pose === 'walk') {
-        vc = ((g.pos.col - prevPos.col) / (t - prevPos.t)) * 1000;
-        vr = ((g.pos.row - prevPos.row) / (t - prevPos.t)) * 1000;
-        // 순간이동(층 이동·자리 비움)은 속도가 아니다
-        if (Math.hypot(vc, vr) > 6) vc = vr = 0;
-        // 기록 간격이 들쭉날쭉해서 생기는 흔들림을 직전 값과 평균 내 줄인다
-        vc = Math.round(((vc + prevV.vc) / 2) * 100) / 100;
-        vr = Math.round(((vr + prevV.vr) / 2) * 100) / 100;
-      }
-      prevPos = { col: g.pos.col, row: g.pos.row, t };
-      prevV = { vc, vr };
       return {
-        vc,
-        vr,
+        t: Date.now(),
         name: g.name,
         appearance: g.appearance,
         equipped: g.equipped,
@@ -104,10 +88,11 @@ export function usePresence(emote: PresenceState['emote']) {
         set(me, s).catch(() => {});
         return;
       }
-      // 바뀐 필드만 (위치만 바뀌면 몇십 바이트)
+      // 바뀐 필드만 (위치만 바뀌면 몇십 바이트). 시각(t)은 다른 게 바뀌었을 때만 같이 보낸다
       const changed: Record<string, unknown> = {};
-      for (const k of Object.keys(now)) if (now[k] !== sent[k]) changed[k] = (s as unknown as Record<string, unknown>)[k] ?? null;
+      for (const k of Object.keys(now)) if (k !== 't' && now[k] !== sent[k]) changed[k] = (s as unknown as Record<string, unknown>)[k] ?? null;
       if (!Object.keys(changed).length) return;
+      changed.t = s.t;
       sent = now;
       update(me, changed).catch(() => {});
     };
@@ -116,11 +101,11 @@ export function usePresence(emote: PresenceState['emote']) {
       timer = setTimeout(flush, Math.max(0, SEND_MS - (Date.now() - sentAt)));
     };
 
-    // 재접속할 때마다 onDisconnect 를 다시 건다
+    // 재접속할 때마다 onDisconnect 를 다시 건다: 탭을 닫으면 사라지는 대신 2층 빈자리에서 잔다
     const offConn = onValue(ref(rtdb, '.info/connected'), (snap) => {
       if (snap.val() !== true) return;
       onDisconnect(me)
-        .remove()
+        .update(sleepSpot())
         .then(() => {
           sent = null;
           flush();
@@ -149,6 +134,32 @@ export function usePresence(emote: PresenceState['emote']) {
 }
 
 const emoteRef: { current: PresenceState['emote'] } = { current: null };
+
+/** 연결이 끊기면 남길 모습: 2층 빈자리(소파·빈백·책상)에서 잠 */
+function sleepSpot() {
+  const lounge = buildLounge();
+  const taken = new Set(
+    Object.values(useRoomStore.getState().others)
+      .filter((o) => (o.floor ?? 1) === 2)
+      .map((o) => `${Math.floor(o.col)},${Math.floor(o.row)}`),
+  );
+  const free = lounge.seats.filter((s) => !taken.has(`${s.col},${s.row}`));
+  const s = free[Math.floor(Math.random() * free.length)] ?? lounge.seats[0]!;
+  return {
+    floor: 2,
+    col: s.col + 0.5,
+    row: s.row + 0.5,
+    facing: s.facing,
+    angle: FACING_ANGLE[s.facing],
+    pose: s.rest ?? 'sleep',
+    seatId: s.id,
+    state: 'idle',
+    category: null,
+    title: null,
+    emote: null,
+    offlineAt: serverTimestamp(),
+  };
+}
 let myPresence: DatabaseReference | null = null;
 
 /**
@@ -197,3 +208,32 @@ export function useMyBubble(emote: PresenceState['emote']) {
     };
   }, [emote]);
 }
+
+/** 탭을 닫으면 작업을 멈춘다 (브라우저가 닫히는 중에도 보내지는 sendBeacon, 토큰은 미리 받아 둔다) */
+export function usePauseOnLeave() {
+  useEffect(() => {
+    let token: string | null = null;
+    const refresh = () =>
+      auth.currentUser
+        ?.getIdToken()
+        .then((t) => (token = t))
+        .catch(() => {});
+    refresh();
+    const t = setInterval(refresh, 10 * 60_000);
+    const onHide = () => {
+      const sess = useStudyStore.getState().session;
+      if (!token || sess?.status !== 'active') return;
+      navigator.sendBeacon(LEAVE_URL, JSON.stringify({ token, sessionId: sess.id }));
+    };
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener('pagehide', onHide);
+    };
+  }, []);
+}
+
+const PROJECT = import.meta.env.VITE_FB_PROJECT_ID || 'demo-doit';
+const LEAVE_URL = useEmulators
+  ? `http://127.0.0.1:5001/${PROJECT}/asia-northeast3/pauseOnLeave`
+  : `https://asia-northeast3-${PROJECT}.cloudfunctions.net/pauseOnLeave`;

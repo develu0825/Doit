@@ -1,11 +1,16 @@
 name: Deploy
 
-# main 에 push 하면 Firebase 에 자동 배포한다.
+# PR 은 검사만, main 에 들어가면(merge·push) Firebase 에 자동 배포한다.
+# 포크에서 온 PR 에는 배포 토큰이 넘어가지 않는다 (pull_request 이벤트는 secrets 를 주지 않음).
 # 연결 전(FIREBASE_PROJECT_ID 변수가 없을 때)에는 검사만 하고 배포는 건너뛴다. 연결: DEPLOY.md
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: deploy
@@ -23,10 +28,11 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: npm run build
 
   deploy:
     needs: check
-    if: vars.FIREBASE_PROJECT_ID != ''
+    if: github.event_name != 'pull_request' && vars.FIREBASE_PROJECT_ID != ''
     runs-on: ubuntu-latest
     env:
       FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}

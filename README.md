@@ -63,6 +63,9 @@ npm run bots -- 6   # 개발용 봇 친구 6명 (공부·산책), Ctrl+C 로 종
 - **데스크톱 도우미** (`desktop/`, Tauri): VS Code·인텔리제이면 작업, 디스코드·게임이면 수면
 - 앱 이름·주소는 내 컴퓨터 밖으로 나가지 않고, 종류(작업/딴짓/기타)만 Doit 탭에 전달
 
+## 기여
+PR 환영해요. [CONTRIBUTING.md](CONTRIBUTING.md) 를 봐 주세요. PR 은 자동 검사를 거치고, 메인테이너가 merge 하면 배포됩니다.
+
 ## 배포
 [DEPLOY.md](DEPLOY.md): main 에 push 하면 자동 배포
 
@@ -78,3 +81,6 @@ QA 결과는 [docs/QA.md](docs/QA.md)
 - [ ] M6 소셜 (주간 랭킹, 기록 달력)
 - [ ] M7 출시 (PWA 배포)
 - [ ] M8 Tauri 데스크톱 빌드
+
+## 라이선스
+[MIT](LICENSE)

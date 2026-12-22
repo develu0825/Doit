@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { CAFE_ID, normalizeAppearance } from '@doit/shared';
 import { PhaserGame } from './game/PhaserGame';
 import { useAuthBootstrap } from './hooks/useAuthBootstrap';
-import { useMyBubble, usePresence } from './hooks/usePresence';
+import { useMyBubble, usePauseOnLeave, usePresence } from './hooks/usePresence';
 import { useAutoPresence } from './hooks/useAutoPresence';
 import { useChat } from './hooks/useChat';
 import { EMOTES, type PresenceState } from './multiplayer/presence';
@@ -18,7 +18,7 @@ import { ShopWindow } from './ui/hud/ShopWindow';
 import { TimerDock } from './ui/hud/TimerDock';
 import { StatsWindow } from './ui/hud/StatsWindow';
 import { ChatBox } from './ui/hud/ChatBox';
-import { AutoDetectCard } from './ui/hud/AutoDetectCard';
+import { SidePanel } from './ui/hud/SidePanel';
 import { PlayerPlate } from './ui/hud/PlayerPlate';
 import { LoginScreen } from './ui/screens/LoginScreen';
 import { OnboardingScreen } from './ui/screens/OnboardingScreen';
@@ -100,6 +100,7 @@ function MainScreen() {
   usePresence(emote);
   useMyBubble(emote);
   useAutoPresence();
+  usePauseOnLeave();
   useChat();
   const sendEmote = (e: string) => setEmote({ e, at: Date.now() });
 
@@ -108,7 +109,7 @@ function MainScreen() {
     const check = () => {
       const sess = useStudyStore.getState().session;
       if (useGameStore.getState().floor === 2 && sess?.status === 'active' && !useStudyStore.getState().busy)
-        studyAction(() => call('pauseSession', { sessionId: sess.id }));
+        studyAction(() => call('pauseSession', { sessionId: sess.id }), 'paused');
     };
     check();
     const a = useGameStore.subscribe(check);
@@ -123,7 +124,7 @@ function MainScreen() {
   useEffect(() => {
     const onLeave = () => {
       const sess = useStudyStore.getState().session;
-      if (sess?.status === 'active') studyAction(() => call('pauseSession', { sessionId: sess.id }));
+      if (sess?.status === 'active') studyAction(() => call('pauseSession', { sessionId: sess.id }), 'paused');
     };
     // 자리에 앉으면 작업 시작 (쉬는 중이면 재개)
     const onSeated = () => {
@@ -133,8 +134,8 @@ function MainScreen() {
       if (useStudyStore.getState().busy) return;
       if (!sess) {
         askNotificationOnce();
-        studyAction(() => call('startSession', { category: 'dev', title: '작업' }));
-      } else if (sess.status === 'paused') studyAction(() => call('resumeSession', { sessionId: sess.id }));
+        studyAction(() => call('startSession', { category: 'dev', title: '작업' }), 'active');
+      } else if (sess.status === 'paused') studyAction(() => call('resumeSession', { sessionId: sess.id }), 'active');
     };
     gameEvents.on('leaveWhileWorking', onLeave);
     gameEvents.on('seated', onSeated);
@@ -170,7 +171,7 @@ function MainScreen() {
 
         </div>
         <div className="absolute top-3 right-3 sm:top-4 sm:right-4">
-          <AutoDetectCard />
+          <SidePanel />
         </div>
         <div className="absolute bottom-[132px] left-3 z-10 sm:left-4 min-[1250px]:bottom-4">
           <ChatBox onBubble={sendEmote} />

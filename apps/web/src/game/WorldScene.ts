@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { UNIT, depthOf, fillPolys, screenToTile, project } from './iso';
 import { AvatarSprite, facingFromDelta } from './avatar/AvatarSprite';
+import { FACING_ANGLE } from './avatar/model';
+import { CATS, CatSprite } from './CatSprite';
 import { findPath } from './path';
 import { buildFloor, type CafeMap } from './world/cafe';
 import { cafeBounds, chairRegistry, renderCafe, seatItemPolys } from './world/renderCafe';
@@ -42,9 +44,10 @@ export class WorldScene extends Phaser.Scene {
   private finalGoal: { goal: Tile; seat: Seat | null } | null = null;
   private unsub: (() => void)[] = [];
   /** 다른 친구들 캐릭터 */
-  private remotes = new Map<string, { sprite: AvatarSprite; state: PresenceState; lookKey: string; at: number }>();
+  private remotes = new Map<string, Remote>();
   private lastBubble = 0;
   private barista: AvatarSprite | null = null;
+  private cats: CatSprite[] = [];
   /** 바리스타: 카운터 뒤를 오가며 음료를 만든다 */
   private baristaTask = { target: 11.5, busyUntil: 0 };
   /** 사람이 앉은 자리 책상 위 소품 (노트북, 커피, 에어팟) */
@@ -68,6 +71,8 @@ export class WorldScene extends Phaser.Scene {
 
     // 카운터 뒤 바리스타 (1층만)
     this.barista = null;
+    // 이 층의 고양이
+    this.cats = CATS.filter((c) => c.floor === this.map.floor).map((c) => new CatSprite(this, c, this.map));
     if (this.map.barista) {
       this.barista = new AvatarSprite(this, normalizeAppearance({ skin: 1, hair: 0, hairStyle: 'bob', top: 3, bottom: 1, shoes: 1 }), '바리스타');
       this.barista.setTilePos(this.map.barista.col, this.map.barista.row);
@@ -229,6 +234,8 @@ export class WorldScene extends Phaser.Scene {
     const dt = delta / 1000;
     this.updateZoom(dt);
     this.updateBarista(time, delta);
+    const nowMs = Date.now();
+    for (const cat of this.cats) cat.update(nowMs);
     if (spectator) {
       this.updateRemotes(delta);
       return;
@@ -756,10 +763,12 @@ export class WorldScene extends Phaser.Scene {
         sprite.enableHover();
         sprite.setTilePos(state.col, state.row);
         sprite.setPose(state.pose, state.angle ?? state.facing);
-        this.remotes.set(uid, { sprite, state, lookKey, at: performance.now() });
+        const remote: Remote = { sprite, state, lookKey, buf: [], offset: Infinity, movedAt: 0, heading: 0 };
+        pushSample(remote, state);
+        this.remotes.set(uid, remote);
       } else {
         if (r.lookKey !== lookKey) r.sprite.setLook(state.appearance, state.name, state.equipped);
-        if (r.state !== state) r.at = performance.now();
+        if (r.state !== state) pushSample(r, state);
         r.state = state;
         r.lookKey = lookKey;
       }
@@ -772,29 +781,35 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /**
-   * 받은 위치로 부드럽게 따라간다. 받은 속도로 다음 소식(~100ms)까지 미리 움직여서
-   * 네트워크 지연만큼 늦게 따라오는 느낌을 줄인다 (멈추면 속도 0 이 와서 바로 맞춰진다)
+   * 친구 위치 재생: 받은 위치들을 보낸 시각대로 줄 세워 두고, 조금(INTERP_DELAY) 늦은 시점을
+   * 앞뒤 두 위치 사이로 이어 그린다. 도착 간격이 들쭉날쭉해도 움직임이 일정하게 이어진다.
    */
   private updateRemotes(delta: number) {
-    const k = 1 - Math.exp(-delta / 60);
     const now = Date.now();
-    const perfNow = performance.now();
     const refreshBubble = now - this.lastBubble > 500;
     if (refreshBubble) this.lastBubble = now;
-    for (const { sprite, state, at } of this.remotes.values()) {
-      const ahead = Math.min(0.15, (perfNow - at) / 1000);
-      const dc = state.col + (state.vc ?? 0) * ahead - sprite.col;
-      const dr = state.row + (state.vr ?? 0) * ahead - sprite.row;
+    for (const r of this.remotes.values()) {
+      const { sprite, state } = r;
+      const at = sampleAt(r, now);
+      const dc = at.col - sprite.col;
+      const dr = at.row - sprite.row;
       const far = Math.hypot(dc, dr) > 4;
       // 내 맵에 그 자리에 의자가 없으면(다른 버전 클라이언트 등) 허공에 앉은 것처럼 보이지 않게 서 있는 걸로 그린다
       const hasSeat = this.map.seats.some((s) => s.col === Math.floor(state.col) && s.row === Math.floor(state.row));
       const resting = hasSeat && (state.pose === 'sleep' || state.pose === 'lie' || state.pose === 'lean');
-      if (far || state.pose === 'sit' || state.pose === 'work' || resting) sprite.setTilePos(state.col, state.row);
-      else sprite.setTilePos(sprite.col + dc * k, sprite.row + dr * k);
-      const moving = Math.hypot(dc, dr) > 0.03;
       const seated = hasSeat && (state.pose === 'sit' || state.pose === 'work' || resting);
-      const pose = resting ? state.pose : seated ? (state.state === 'studying' ? 'work' : 'sit') : moving || state.pose === 'walk' ? 'walk' : 'stand';
-      sprite.setPose(pose, seated ? state.facing : (state.angle ?? state.facing));
+      if (far || seated) sprite.setTilePos(state.col, state.row);
+      else sprite.setTilePos(at.col, at.row);
+      const stepping = !seated && !far && at.dir !== null && Math.hypot(at.dir[0], at.dir[1]) > 0.005;
+      if (stepping) {
+        r.movedAt = now;
+        r.heading = Math.atan2(at.dir![1], at.dir![0]);
+      }
+      // 다음 위치가 조금 늦게 와서 잠깐 멈춘 것처럼 보여도 걷는 모습은 유지한다 (걷기/서기 깜빡임 방지)
+      const moving = !seated && now - r.movedAt < 220;
+      const pose = resting ? state.pose : seated ? (state.state === 'studying' ? 'work' : 'sit') : moving ? 'walk' : 'stand';
+      const angle = moving ? r.heading : (state.angle ?? FACING_ANGLE[state.facing]);
+      sprite.setPose(pose, seated ? state.facing : angle);
       sprite.tick(delta);
       if (refreshBubble) sprite.setBubble(bubbleFor(state, now));
     }
@@ -803,3 +818,73 @@ export class WorldScene extends Phaser.Scene {
 }
 
 const isTextField = (el: Element | null) => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+
+// ── 친구 위치 재생 (보간) ────────────────────────────────
+/** 이만큼(ms) 늦은 시점을 그린다: 다음 위치가 도착할 여유. 보내는 간격(100ms) + 도착 흔들림 */
+const INTERP_DELAY = 180;
+/** 그래도 다음 위치가 늦으면 하던 방향으로 이만큼(ms)까지는 이어 간다 */
+const EXTRAPOLATE_MAX = 100;
+
+interface Sample {
+  t: number;
+  col: number;
+  row: number;
+}
+interface Remote {
+  sprite: AvatarSprite;
+  state: PresenceState;
+  lookKey: string;
+  /** 보낸 시각 순서의 최근 위치들 */
+  buf: Sample[];
+  /** 내 시계 - 보낸 사람 시계 (+최소 지연). 보낸 시각을 내 시각으로 바꿀 때 쓴다 */
+  offset: number;
+  /** 마지막으로 움직인 시각과 방향 */
+  movedAt: number;
+  heading: number;
+}
+
+function pushSample(r: Remote, s: PresenceState) {
+  const local = Date.now();
+  const t = typeof s.t === 'number' ? s.t : local;
+  const last = r.buf[r.buf.length - 1];
+  if (last && t < last.t) r.buf = []; // 상대가 새로고침해서 시계가 뒤로 감
+  else if (last && t === last.t) {
+    last.col = s.col;
+    last.row = s.row;
+    return;
+  }
+  // 가장 작은 차이를 따라가되, 천천히는 올라가게 (시계가 조금씩 어긋나도 따라잡는다)
+  const o = local - t;
+  r.offset = o < r.offset ? o : r.offset + (o - r.offset) * 0.02;
+  const prev = r.buf[r.buf.length - 1];
+  // 한동안 멈춰 있다가 움직이기 시작하면, 출발 직전까지는 제자리였다고 넣어 둔다 (긴 구간을 천천히 미끄러지지 않게)
+  if (prev && t - prev.t > 300) r.buf.push({ t: t - 100, col: prev.col, row: prev.row });
+  r.buf.push({ t, col: s.col, row: s.row });
+  if (r.buf.length > 32) r.buf.splice(0, r.buf.length - 32);
+}
+
+/** 지금 그릴 위치와, 그 순간 움직이는 방향(멈춰 있으면 null) */
+function sampleAt(r: Remote, now: number): { col: number; row: number; dir: [number, number] | null } {
+  const b = r.buf;
+  if (!b.length) return { col: r.state.col, row: r.state.row, dir: null };
+  const rt = now - r.offset - INTERP_DELAY;
+  if (rt <= b[0]!.t) return { col: b[0]!.col, row: b[0]!.row, dir: null };
+  for (let i = b.length - 1; i > 0; i--) {
+    const a = b[i - 1]!;
+    const c = b[i]!;
+    if (rt < a.t) continue;
+    if (rt > c.t) break;
+    const k = (rt - a.t) / Math.max(1, c.t - a.t);
+    return { col: a.col + (c.col - a.col) * k, row: a.row + (c.row - a.row) * k, dir: [c.col - a.col, c.row - a.row] };
+  }
+  const last = b[b.length - 1]!;
+  const before = b[b.length - 2];
+  const over = rt - last.t;
+  // 마지막 구간의 속도로 잠깐 더 간다 (다음 위치가 오면 그 사이로 자연스럽게 이어진다)
+  if (before && over < EXTRAPOLATE_MAX && last.t - before.t < 400 && (last.col !== before.col || last.row !== before.row)) {
+    const k = over / Math.max(1, last.t - before.t);
+    const dir: [number, number] = [last.col - before.col, last.row - before.row];
+    return { col: last.col + dir[0] * k, row: last.row + dir[1] * k, dir };
+  }
+  return { col: last.col, row: last.row, dir: null };
+}

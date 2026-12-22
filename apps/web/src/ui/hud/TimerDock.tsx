@@ -16,7 +16,9 @@ export function TimerDock({ onOpen }: { onOpen: () => void }) {
   const { totalSec, timeline } = useMyToday();
   const session = useStudyStore((s) => s.session);
   const [now, setNow] = useState(Date.now());
-  const active = session?.status === 'active';
+  const optimistic = useStudyStore((s) => s.optimistic);
+  // 서버 답을 기다리는 동안은 누른 대로 먼저 보여 준다
+  const active = optimistic ? optimistic.status === 'active' : session?.status === 'active';
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -24,7 +26,8 @@ export function TimerDock({ onOpen }: { onOpen: () => void }) {
   }, []);
 
   // 서버에 아직 반영 안 된 진행분 (마지막 heartbeat 이후, 서버와 같은 상한)
-  const pending = active && session ? Math.min(150, Math.max(0, (now - session.lastBeat.toMillis()) / 1000)) : 0;
+  const since = optimistic?.status === 'active' && session?.status !== 'active' ? optimistic.at : session?.lastBeat.toMillis();
+  const pending = active && since ? Math.min(150, Math.max(0, (now - since) / 1000)) : 0;
   const kst = new Date(now + 9 * 3600 * 1000);
   const nowSlot = Math.floor((kst.getUTCHours() * 3600 + kst.getUTCMinutes() * 60) / TIMELINE_SLOT_SEC);
 
