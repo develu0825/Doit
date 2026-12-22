@@ -1,5 +1,5 @@
 // M1 통합 스모크 테스트. 에뮬레이터 위에서 실행한다:
-//   npx firebase emulators:exec --project demo-doit "node scripts/smoke-m1.mjs"
+//   npx firebase emulators:exec --project demo-doit "node scripts/smoke.mjs"
 import assert from 'node:assert/strict';
 import { initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
@@ -92,7 +92,34 @@ await admin.doc(`sessionSecrets/${sessionId}`).set({ focusCheckAt: Timestamp.fro
 await A.call('confirmFocus', { sessionId });
 console.log('  ✓ 기한 안에 집중 체크 응답 성공');
 
-const { validSec } = await A.call('endSession', { sessionId });
+console.log('성장 (M2)');
+let me = (await admin.doc(`users/${uidA}`).get()).data();
+assert.ok(Math.abs(me.xp - 2.5) < 0.05, `150초 → XP 2.5 (got ${me.xp})`);
+assert.ok(Math.abs(me.statXp.logic - 2.5) < 0.05, '수학 → 논리력 경험치');
+assert.ok(Math.abs(me.coins - 12.5) < 0.05, `코인 = 2.5분 + 첫 출석 10 (got ${me.coins})`);
+assert.equal(me.streak, 1);
+console.log(`  ✓ XP ${me.xp.toFixed(1)}, 논리력 ${me.statXp.logic.toFixed(1)}분, 코인 ${me.coins.toFixed(1)}, 연속 ${me.streak}일`);
+await rejects(A.call('allocateStat', { stat: 'logic', points: 1 }), 'failed-precondition', '포인트 없으면 스탯 찍기 거부');
+
+// 레벨업 직전으로 만들고 1분 더 공부
+await admin.doc(`users/${uidA}`).update({ xp: 59.5 });
+await backdate(60);
+await A.call('heartbeat', { sessionId });
+me = (await admin.doc(`users/${uidA}`).get()).data();
+assert.equal(me.level, 2);
+assert.equal(me.freePoints, 3);
+console.log('  ✓ 레벨업 → Lv.2, 자유 포인트 3');
+await A.call('allocateStat', { stat: 'focus', points: 2 });
+me = (await admin.doc(`users/${uidA}`).get()).data();
+assert.equal(me.stats.focus, 2);
+assert.equal(me.freePoints, 1);
+console.log('  ✓ 집중력에 2포인트 분배');
+await rejects(A.call('allocateStat', { stat: 'focus', points: 5 }), 'failed-precondition', '남은 포인트보다 많이 찍기 거부');
+
+const summary = await A.call('endSession', { sessionId });
+const { validSec } = summary;
+assert.equal(summary.levelUps, 1);
+console.log(`  ✓ 종료 요약: ${validSec}초, XP +${summary.xpGained}, 코인 +${summary.coinsGained}, 레벨업 ${summary.levelUps}`);
 const user = (await admin.doc(`users/${uidA}`).get()).data();
 assert.equal(user.activeSessionId, null);
 const daily = (await admin.collection('dailyStats').where('uid', '==', uidA).get()).docs[0].data();
@@ -106,5 +133,5 @@ await rejects(getDoc(doc(A.db, 'sessionSecrets', sessionId)), 'permission-denied
 await rejects(getDoc(doc(B.db, 'sessions', sessionId)), 'permission-denied', '남의 세션 읽기 거부');
 await rejects(getDoc(doc(A.db, 'inviteCodes', inviteCode)), 'permission-denied', '초대코드 목록 읽기 거부');
 
-console.log('\n✅ M1 스모크 테스트 통과');
+console.log('\n✅ 스모크 테스트 통과');
 process.exit(0);

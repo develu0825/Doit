@@ -1,6 +1,6 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { STATS } from '@doit/shared';
-import { callable, db, requireString } from './util';
+import { callable, db, HttpsError, requireString } from './util';
 
 export const createProfile = callable<'createProfile'>(async (data, uid) => {
   const name = requireString(data.name, '이름', 1, 12);
@@ -26,6 +26,19 @@ export const createProfile = callable<'createProfile'>(async (data, uid) => {
       lastStudyDate: null,
       createdAt: FieldValue.serverTimestamp(),
     });
+  });
+  return { ok: true };
+});
+
+export const allocateStat = callable<'allocateStat'>(async (data, uid) => {
+  if (!STATS.includes(data.stat)) throw new HttpsError('invalid-argument', '스탯이 올바르지 않아요.');
+  const points = Math.floor(data.points);
+  if (!(points >= 1 && points <= 100)) throw new HttpsError('invalid-argument', '포인트 수가 올바르지 않아요.');
+  const ref = db().doc(`users/${uid}`);
+  await db().runTransaction(async (tx) => {
+    const free = ((await tx.get(ref)).get('freePoints') as number | undefined) ?? 0;
+    if (free < points) throw new HttpsError('failed-precondition', '남은 포인트가 부족해요.');
+    tx.update(ref, { freePoints: free - points, [`stats.${data.stat}`]: FieldValue.increment(points) });
   });
   return { ok: true };
 });

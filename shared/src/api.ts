@@ -1,4 +1,4 @@
-import type { Subject } from './subjects';
+import type { Stat, Subject } from './subjects';
 import type { SessionStatus } from './session';
 
 /** Cloud Functions callable 요청/응답 타입. 클라이언트와 서버가 같이 쓴다. */
@@ -11,7 +11,8 @@ export interface Api {
   pauseSession: { req: { sessionId: string; reason: 'user' | 'hidden' }; res: HeartbeatRes };
   resumeSession: { req: { sessionId: string }; res: { ok: true } };
   confirmFocus: { req: { sessionId: string }; res: { ok: true } };
-  endSession: { req: { sessionId: string }; res: { validSec: number } };
+  endSession: { req: { sessionId: string }; res: SessionSummary };
+  allocateStat: { req: { stat: Stat; points: number }; res: { ok: true } };
 }
 
 export interface HeartbeatRes {
@@ -22,3 +23,10 @@ export interface HeartbeatRes {
 }
 
 export type ApiName = keyof Api;
+
+export interface SessionSummary {
+  validSec: number;
+  xpGained: number;
+  coinsGained: number;
+  levelUps: number;
+}

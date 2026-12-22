@@ -4,7 +4,10 @@ import { logger } from 'firebase-functions/v2';
 import {
   SUBJECTS,
   STALE_SESSION_SEC,
+  applyStudy,
   computeCredit,
+  totalStat,
+  type Progress,
   dateKeyKST,
   isFocusCheckDue,
   randomFocusDelaySec,
@@ -22,6 +25,9 @@ interface SessionDoc {
   startedAt: Timestamp;
   lastBeat: Timestamp;
   validSec: number;
+  xpGained: number;
+  coinsGained: number;
+  levelUps: number;
 }
 
 const PAUSED_EXPIRE_SEC = 3 * 3600;
@@ -31,18 +37,32 @@ const sessionRef = (id: string) => db().doc(`sessions/${id}`) as DocumentReferen
 const secretRef = (id: string) => db().doc(`sessionSecrets/${id}`);
 const dailyRef = (uid: string, dateKey: string) => db().doc(`dailyStats/${uid}_${dateKey}`);
 
+/** 같은 반에서 지금 공부 중인 인원 (최근 heartbeat 기준, 나 포함). count() 집계라 문서 수만큼 읽지 않는다. */
+async function studyingCount(classId: string, nowMs: number): Promise<number> {
+  const agg = await db()
+    .collection('sessions')
+    .where('classId', '==', classId)
+    .where('status', '==', 'active')
+    .where('lastBeat', '>=', Timestamp.fromMillis(nowMs - 150_000))
+    .count()
+    .get();
+  return agg.data().count;
+}
+
 const nextFocusCheck = (nowMs: number) => Timestamp.fromMillis(nowMs + randomFocusDelaySec() * 1000);
 
 /**
  * 세션을 읽고 마지막 heartbeat 이후 인정 시간을 계산한다 (트랜잭션의 읽기 단계).
  * 쓰기는 반환된 commit()으로 한다. Firestore 트랜잭션은 모든 읽기가 쓰기보다 먼저여야 해서 둘을 나눴다.
  */
-async function settle(tx: Transaction, id: string, uid: string, nowMs: number) {
+async function settle(tx: Transaction, id: string, uid: string, nowMs: number, groupSize = 1) {
   const ref = sessionRef(id);
   const snap = await tx.get(ref);
   const s = snap.data();
   if (!s || s.uid !== uid) throw new HttpsError('not-found', '세션을 찾을 수 없어요.');
 
+  const userRef = db().doc(`users/${uid}`);
+  const progress = (await tx.get(userRef)).data() as Progress;
   const dateKey = dateKeyKST(nowMs);
   const daily = await tx.get(dailyRef(uid, dateKey));
   const dailyUsedSec = (daily.get('totalSec') as number | undefined) ?? 0;
@@ -61,6 +81,13 @@ async function settle(tx: Transaction, id: string, uid: string, nowMs: number) {
     }));
   }
 
+  const { next, gain } = applyStudy(progress, {
+    creditSec,
+    subject: s.subject,
+    dateKey,
+    bonuses: { focusStat: totalStat('focus', progress), groupSize },
+  });
+
   const status: SessionStatus = focusMissed ? 'paused' : s.status;
   const result = {
     session: s,
@@ -68,12 +95,18 @@ async function settle(tx: Transaction, id: string, uid: string, nowMs: number) {
     validSec: s.validSec + creditSec,
     todaySec: dailyUsedSec + creditSec,
     focusCheckDue: status === 'active' && isFocusCheckDue(nowMs, focusCheckAtMs),
+    xpGained: (s.xpGained ?? 0) + gain.xp,
+    coinsGained: (s.coinsGained ?? 0) + gain.coins,
+    levelUps: (s.levelUps ?? 0) + gain.levelUps,
   };
 
   function commit(extra: Partial<Record<keyof SessionDoc | 'pauseReason' | 'endedAt', unknown>> = {}) {
     if (s!.status === 'active') {
       tx.update(ref, {
         validSec: FieldValue.increment(creditSec),
+        xpGained: FieldValue.increment(gain.xp),
+        coinsGained: FieldValue.increment(gain.coins),
+        levelUps: FieldValue.increment(gain.levelUps),
         lastBeat: Timestamp.fromMillis(nowMs),
         ...(focusMissed ? { status: 'paused', pauseReason: 'focus_missed' } : {}),
         ...extra,
@@ -82,6 +115,15 @@ async function settle(tx: Transaction, id: string, uid: string, nowMs: number) {
       tx.update(ref, extra);
     }
     if (creditSec > 0) {
+      tx.update(userRef, {
+        xp: next.xp,
+        level: next.level,
+        coins: next.coins,
+        freePoints: next.freePoints,
+        statXp: next.statXp,
+        streak: next.streak,
+        lastStudyDate: next.lastStudyDate,
+      });
       tx.set(
         dailyRef(uid, dateKey),
         {
@@ -104,6 +146,13 @@ const toRes = (r: { status: SessionStatus; validSec: number; todaySec: number; f
   validSec: r.validSec,
   todaySec: r.todaySec,
   focusCheckDue: r.focusCheckDue,
+});
+
+const toSummary = (r: { validSec: number; xpGained: number; coinsGained: number; levelUps: number }) => ({
+  validSec: r.validSec,
+  xpGained: Math.floor(r.xpGained),
+  coinsGained: Math.floor(r.coinsGained),
+  levelUps: r.levelUps,
 });
 
 export const startSession = callable<'startSession'>(async (data, uid) => {
@@ -131,6 +180,9 @@ export const startSession = callable<'startSession'>(async (data, uid) => {
       startedAt: now,
       lastBeat: now,
       validSec: 0,
+      xpGained: 0,
+      coinsGained: 0,
+      levelUps: 0,
     } satisfies SessionDoc);
     tx.create(secretRef(newRef.id), { focusCheckAt: nextFocusCheck(nowMs) });
     tx.update(userRef, { activeSessionId: newRef.id });
@@ -139,8 +191,11 @@ export const startSession = callable<'startSession'>(async (data, uid) => {
 });
 
 export const heartbeat = callable<'heartbeat'>(async (data, uid) => {
+  const nowMs = Date.now();
+  const sess = (await sessionRef(data.sessionId).get()).data();
+  const groupSize = sess && sess.status === 'active' ? await studyingCount(sess.classId, nowMs) : 1;
   return db().runTransaction(async (tx) => {
-    const { result, commit } = await settle(tx, data.sessionId, uid, Date.now());
+    const { result, commit } = await settle(tx, data.sessionId, uid, nowMs, groupSize);
     commit();
     return toRes(result);
   });
@@ -193,10 +248,10 @@ export const endSession = callable<'endSession'>(async (data, uid) => {
   const nowMs = Date.now();
   return db().runTransaction(async (tx) => {
     const { result, commit } = await settle(tx, data.sessionId, uid, nowMs);
-    if (result.session.status === 'done') return { validSec: result.session.validSec };
+    if (result.session.status === 'done') return toSummary(result.session);
     commit({ status: 'done', endedAt: Timestamp.fromMillis(nowMs) });
     tx.update(db().doc(`users/${uid}`), { activeSessionId: null });
-    return { validSec: result.validSec };
+    return toSummary(result);
   });
 });
 
