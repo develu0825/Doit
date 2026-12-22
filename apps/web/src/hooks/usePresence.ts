@@ -28,6 +28,13 @@ export function useRoomId(): string | null {
   return inPlaza ? PLAZA_ROOM : classId;
 }
 
+/** useRoomId 와 같은 규칙을 훅 밖(게임 씬)에서 쓸 때: 지금 스토어 값으로 한 번 계산한다 */
+export function currentRoomId(): string {
+  const classId = useAuthStore.getState().profile?.classId ?? null;
+  if (!classId) return PLAZA_ROOM;
+  return useGameStore.getState().floor === 0 ? PLAZA_ROOM : classId;
+}
+
 /**
  * 내 상태를 rooms/{방}/presence/{uid} 로 올리고, 같은 방 사람들 상태를 받는다.
  * 방이 바뀌면(광장으로 나가기·들어오기, 반 바꾸기) 예전 방에서 내 자리를 지우고 새 방에 처음부터 다시 올린다.

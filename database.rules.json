@@ -21,6 +21,23 @@
             ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid",
             ".validate": "newData.hasChildren(['uid','name','text','at']) && newData.child('name').isString() && newData.child('name').val().length <= 12 && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 80 && newData.child('at').val() === now"
           }
+        },
+        "interact": {
+          ".read": "auth != null",
+          "$target": {
+            ".write": "auth != null && (!data.exists() || data.child('until').val() < now || data.child('uid').val() === auth.uid) && (!newData.exists() || newData.child('uid').val() === auth.uid)",
+            ".validate": "$target.length <= 32 && newData.hasChildren(['uid', 'name', 'kind', 'at', 'busy', 'until', 'col', 'row'])",
+            "uid": { ".validate": "newData.val() === auth.uid" },
+            "name": { ".validate": "newData.isString() && newData.val().length <= 12" },
+            "kind": { ".validate": "newData.val() === 'pet' || newData.val() === 'treat' || newData.val() === 'feed'" },
+            "at": { ".validate": "newData.val() === now" },
+            "busy": { ".validate": "newData.isNumber() && newData.val() <= newData.parent().child('until').val()" },
+            "until": { ".validate": "newData.isNumber() && newData.val() > now && newData.val() <= now + 60000" },
+            "col": { ".validate": "newData.isNumber()" },
+            "row": { ".validate": "newData.isNumber()" },
+            "x": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
         }
       }
     }
