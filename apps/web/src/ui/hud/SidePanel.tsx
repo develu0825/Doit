@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { collection, doc, documentId, getDocs, limit, onSnapshot, query, where } from 'firebase/firestore';
-import { CAFES, cafeOf, dateKeyKST, normalizeAppearance, type CafeId } from '@doit/shared';
+import { CAFES, cafeOf, dateKeyKST, isCafeId, normalizeAppearance, type CafeId } from '@doit/shared';
 import { call, errorMessage } from '../../firebase/api';
 import { db } from '../../firebase/client';
 import type { UserDoc } from '../../firebase/types';
@@ -166,9 +166,11 @@ function People() {
     for (const [uid, u] of Object.entries(users)) {
       if (seen.has(uid)) continue;
       // 내가 광장에 있으면 카페 안에 있는 친구는 안 보이므로 오프라인이라고 단정하지 않는다
-      const cls = u.classId && u.classId !== profile?.classId ? cafeOf(u.classId)?.short : admin && !u.classId ? '반 없음' : undefined;
+      // 지금 없는 반 id(예전 구조)도 반 없음으로 본다
+      const valid = isCafeId(u.classId);
+      const cls = valid && u.classId !== profile?.classId ? cafeOf(u.classId)?.short : admin && !valid ? '반 없음' : undefined;
       // 우리 반 친구는 접속 안 해도 2층에서 자고 있다 (sleepers.ts)
-      const sameClass = !!u.classId && u.classId === profile?.classId;
+      const sameClass = valid && u.classId === profile?.classId;
       list.push({ uid, name: u.name, cls, appearance: normalizeAppearance(u.appearance), level: u.level, streak: u.streak, me: false, status: sameClass ? '나감 · 2층에서 자는 중' : myFloor === 0 ? '광장에 없음' : '오프라인', tone: 'off' });
     }
     const order: Row['tone'][] = ['work', 'rest', 'here', 'sleep', 'off'];
@@ -214,7 +216,10 @@ function People() {
               {users[r.uid] && <span>스탯 합 {Object.values(users[r.uid]!.stats ?? {}).reduce((a, b) => a + b, 0)}</span>}
             </div>
           )}
-          {openUid === r.uid && admin && <AssignClass uid={r.uid} current={users[r.uid]?.classId ?? (r.me ? (profile?.classId ?? null) : null)} onDone={() => setReload((n) => n + 1)} />}
+          {openUid === r.uid && admin && <AssignClass uid={r.uid} current={(() => {
+            const c = users[r.uid]?.classId ?? (r.me ? profile?.classId : null);
+            return isCafeId(c) ? c : null;
+          })()} onDone={() => setReload((n) => n + 1)} />}
         </li>
       ))}
     </ul>
