@@ -13,7 +13,8 @@ import { Bar, Button, Modal } from '../kit';
 const FACINGS: Facing[] = ['pr', 'pc', 'nr', 'nc'];
 
 export function CharacterWindow({ onClose }: { onClose: () => void }) {
-  const { uid, profile } = useAuthStore();
+  const { uid, profile, clazz } = useAuthStore();
+  const [copied, setCopied] = useState(false);
   const [tab, setTab] = useState<'stats' | 'look'>('stats');
   const [look, setLook] = useState<Appearance>(() => normalizeAppearance(profile?.appearance));
   const [facing, setFacing] = useState(0);
@@ -51,6 +52,23 @@ export function CharacterWindow({ onClose }: { onClose: () => void }) {
               {xpInLevel} / {xpNeeded}
             </div>
           </div>
+          {clazz && (
+            <button
+              onClick={async () => {
+                await navigator.clipboard.writeText(clazz.inviteCode);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              }}
+              className="tile mt-3 w-full justify-between text-xs"
+              title="친구에게 이 코드를 알려주면 같은 카페로 들어와요"
+            >
+              <span className="min-w-0 truncate text-muted">{clazz.name} 초대코드</span>
+              <span className="flex items-center gap-1 font-bold tracking-widest text-accent-soft">
+                {clazz.inviteCode}
+                <Icon name={copied ? 'check' : 'copy'} size={12} />
+              </span>
+            </button>
+          )}
           <div className="mt-2 flex w-full justify-around text-xs text-muted">
             <span className="flex items-center gap-1">
               <Icon name="coins" size={14} className="text-accent-soft" />

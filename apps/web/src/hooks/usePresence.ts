@@ -59,8 +59,10 @@ export function usePresence(emote: PresenceState['emote']) {
         col: Math.round(g.pos.col * 100) / 100,
         row: Math.round(g.pos.row * 100) / 100,
         facing: g.pos.facing,
+        angle: Math.round(g.pos.angle * 1000) / 1000,
         pose: g.pos.pose,
         seatId: g.seatId,
+        floor: g.floor,
         state: !sess ? 'idle' : sess.status === 'active' ? 'studying' : 'break',
         category: sess?.category ?? null,
         title: sess?.title ?? null,
@@ -134,13 +136,16 @@ export function useMyBubble(emote: PresenceState['emote']) {
   useEffect(() => {
     const tick = () => {
       const sess = useStudyStore.getState().session;
+      const g = useGameStore.getState();
+      // 내 작업 시간은 화면 아래 타이머에 보이니, 내 머리 위에는 리액션·잠만 띄운다
       const text = bubbleFor(
         {
-          state: !sess ? 'idle' : sess.status === 'active' ? 'studying' : 'break',
-          category: sess?.category ?? null,
-        title: sess?.title ?? null,
-          studySec: sess?.validSec ?? 0,
-          studyAt: sess?.lastBeat.toMillis() ?? 0,
+          pose: g.seatId && g.floor === 2 ? 'sleep' : undefined,
+          state: 'idle',
+          category: null,
+          title: null,
+          studySec: 0,
+          studyAt: 0,
           emote,
         },
         Date.now(),
@@ -150,6 +155,12 @@ export function useMyBubble(emote: PresenceState['emote']) {
     };
     tick();
     const t = setInterval(tick, 1000);
-    return () => clearInterval(t);
+    const off = useGameStore.subscribe((s, prev) => {
+      if (s.seatId !== prev.seatId || s.floor !== prev.floor) tick();
+    });
+    return () => {
+      clearInterval(t);
+      off();
+    };
   }, [emote]);
 }

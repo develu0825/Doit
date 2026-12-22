@@ -6,12 +6,12 @@
   --font-pixel-big: 'Galmuri14', 'Galmuri11', system-ui, sans-serif;
   --color-ink: #2a160c;
   --color-text: #f6ead8;
-  --color-muted: #b3a6c4;
-  --color-dim: #7d7290;
+  --color-muted: #c4b4a2;
+  --color-dim: #8c7b6a;
   --color-accent: #ff9a52;
   --color-accent-soft: #ffcf7a;
   --color-line: rgb(255 214 170 / 0.14);
-  --color-night: #14101f;
+  --color-night: #160e0a;
   --color-ok: #7ad38c;
   --color-bad: #ff7b7b;
 }
@@ -30,7 +30,7 @@ body,
 
 @layer components {
   .panel {
-    background: rgb(24 18 38 / 0.86);
+    background: rgb(31 22 17 / 0.9);
     border: 1px solid var(--color-line);
     border-radius: 10px;
     box-shadow:
@@ -148,7 +148,7 @@ body,
     transition: width 400ms ease-out;
   }
   .bar.cool > i {
-    background: linear-gradient(90deg, #7b6cff, #b9a7ff);
+    background: linear-gradient(90deg, #c98a4a, #f0c27a);
   }
 
   .input {
@@ -229,4 +229,29 @@ body,
 }
 .pulse-soft {
   animation: pulse-soft 1.6s ease-in-out infinite;
+}
+
+/* 화면 전환: 새로고침처럼 어둠 속에서 서서히 나타난다 */
+@keyframes screen-fade {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.screen-fade {
+  animation: screen-fade 750ms ease-out forwards;
+  pointer-events: none;
+}
+@keyframes screen-dim {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.screen-dim {
+  animation: screen-dim 600ms ease-in forwards;
 }

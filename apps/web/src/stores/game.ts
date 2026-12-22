@@ -9,6 +9,13 @@ interface GameState {
   appearance: Appearance;
   equipped: Equipped;
   name: string;
+  /** 지금 있는 층 (1: 카페, 2: 라운지) */
+  floor: 1 | 2;
+  /** 계단으로 막 올라왔/내려왔으면 계단 입구에서 시작 */
+  arrivedVia: 'stairs' | 'wake' | null;
+  /** 자리를 비운 동안 2층에서 자고 있던 자리 (돌아오면 여기서 일어난다) */
+  wakeAt: { col: number; row: number; facing: Facing } | null;
+  away: boolean;
   /** 로그인 전 배경으로만 보여줄 때: 내 캐릭터를 숨긴다 */
   spectator: boolean;
   /** 공부 세션이 진행 중(active)이면 자리에 묶인다 */
@@ -21,13 +28,17 @@ interface GameState {
   zone: string | null;
   player: { col: number; row: number };
   /** 실시간 전송용 정밀 위치 */
-  pos: { col: number; row: number; facing: Facing; pose: Pose };
+  pos: { col: number; row: number; facing: Facing; angle: number; pose: Pose };
 }
 
 export const useGameStore = create<GameState>(() => ({
   appearance: DEFAULT_APPEARANCE,
   equipped: {},
   name: '',
+  floor: 1,
+  arrivedVia: null,
+  wakeAt: null,
+  away: false,
   spectator: false,
   locked: false,
   myBubble: null,
@@ -35,7 +46,7 @@ export const useGameStore = create<GameState>(() => ({
   nearSeatId: null,
   zone: null,
   player: { col: 0, row: 0 },
-  pos: { col: 0, row: 0, facing: 'pr', pose: 'stand' },
+  pos: { col: 0, row: 0, facing: 'pr', angle: Math.PI / 2, pose: 'stand' },
 }));
 
 /** React → 씬 일회성 명령 ('sit': 근처 자리에 앉기, 'goSeat': 가장 가까운 빈자리로 가서 앉기) */

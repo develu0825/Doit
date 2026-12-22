@@ -21,6 +21,8 @@ export function PhaserGame() {
         scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
         scene: [WorldScene],
       });
+      // 개발 중 성능 측정용
+      if (import.meta.env.DEV) (window as unknown as { __doitGame?: Phaser.Game }).__doitGame = game;
     });
     return () => {
       cancelled = true;

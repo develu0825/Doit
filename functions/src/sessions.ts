@@ -12,6 +12,7 @@ import {
   totalStat,
   type Progress,
   dateKeyKST,
+  timelineSlots,
   isFocusCheckDue,
   randomFocusDelaySec,
   type HeartbeatRes,
@@ -136,6 +137,8 @@ async function settle(tx: Transaction, id: string, uid: string, nowMs: number, g
           date: dateKey,
           totalSec: FieldValue.increment(creditSec),
           byCategory: { [s!.category]: FieldValue.increment(creditSec) },
+          // 하루 24시간 타임라인 (10분 칸별 인정 초)
+          timeline: Object.fromEntries(Object.entries(timelineSlots(nowMs, creditSec)).map(([k, v]) => [k, FieldValue.increment(v)])),
         },
         { merge: true },
       );

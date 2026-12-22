@@ -13,7 +13,7 @@ export function TitleBackdrop() {
       <div className="absolute inset-0 scale-105 blur-[3px]">
         <PhaserGame />
       </div>
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_40%,rgb(20_12_28/0.35),rgb(12_7_18/0.85))]" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_40%,rgb(40_24_14/0.3),rgb(16_9_6/0.85))]" />
     </>
   );
 }

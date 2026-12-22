@@ -2,33 +2,54 @@ import { useEffect, useState } from 'react';
 import { normalizeAppearance } from '@doit/shared';
 import { PhaserGame } from './game/PhaserGame';
 import { useAuthBootstrap } from './hooks/useAuthBootstrap';
-import { useNarrow } from './hooks/useNarrow';
-import { useStudySession } from './hooks/useStudySession';
-import { useMyBubble, usePresence } from './hooks/usePresence';
+import { leaveAndSignOut, useMyBubble, usePresence } from './hooks/usePresence';
+import { useAwaySleep } from './hooks/useAwaySleep';
 import { EMOTES, type PresenceState } from './multiplayer/presence';
 import { useAuthStore } from './stores/auth';
-import { useGameStore } from './stores/game';
+import { gameEvents, useGameStore } from './stores/game';
+import { call } from './firebase/api';
+import { askNotificationOnce, studyAction, useStudySession } from './hooks/useStudySession';
 import { useStudyStore } from './stores/study';
 import { Banners } from './ui/hud/Banners';
 import { CharacterWindow } from './ui/hud/CharacterWindow';
-import { ClassPanel } from './ui/hud/ClassPanel';
 import { FocusCheckModal } from './ui/hud/FocusCheckModal';
-import { EmoteBar, SeatHint } from './ui/hud/Hints';
-import { MenuBar } from './ui/hud/MenuBar';
 import { ShopWindow } from './ui/hud/ShopWindow';
+import { TimerDock } from './ui/hud/TimerDock';
+import { StatsWindow } from './ui/hud/StatsWindow';
 import { PlayerPlate } from './ui/hud/PlayerPlate';
-import { SessionResult } from './ui/hud/SessionResult';
-import { StudyPanel } from './ui/hud/StudyPanel';
 import { LoginScreen } from './ui/screens/LoginScreen';
 import { OnboardingScreen } from './ui/screens/OnboardingScreen';
+
+/** 화면이 바뀌거나 다른 탭에서 돌아오면 어둠에서 서서히 밝아진다 */
+function ScreenFade({ screen }: { screen: string }) {
+  const [key, setKey] = useState(0);
+  useEffect(() => setKey((k) => k + 1), [screen]);
+  useEffect(() => {
+    const on = () => document.visibilityState === 'visible' && setKey((k) => k + 1);
+    document.addEventListener('visibilitychange', on);
+    return () => document.removeEventListener('visibilitychange', on);
+  }, []);
+  return <div key={key} className="screen-fade pointer-events-none fixed inset-0 z-[100] bg-[#0f0907]" />;
+}
 
 export function App() {
   useAuthBootstrap();
   const { status, profile } = useAuthStore();
+  const screen = status === 'loading' || (status === 'signedIn' && profile === undefined) ? 'loading' : status === 'signedOut' ? 'login' : !profile?.classId ? 'onboarding' : 'main';
+  return (
+    <>
+      <Screen />
+      <ScreenFade screen={screen} />
+    </>
+  );
+}
+
+function Screen() {
+  const { status, profile } = useAuthStore();
 
   if (status === 'loading' || (status === 'signedIn' && profile === undefined)) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-4 bg-[#120c1a]">
+      <div className="flex h-full flex-col items-center justify-center gap-4 bg-[#1a120d]">
         <img src="/icon.svg" alt="" className="pulse-soft h-16 w-16" />
         <div className="text-xs text-dim">카페 문 여는 중…</div>
       </div>
@@ -54,13 +75,47 @@ function useSyncGame() {
 function MainScreen() {
   useStudySession();
   useSyncGame();
-  const narrow = useNarrow();
   const [charOpen, setCharOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
   const [emote, setEmote] = useState<PresenceState['emote']>(null);
   usePresence(emote);
   useMyBubble(emote);
+  useAwaySleep();
   const sendEmote = (e: string) => setEmote({ e, at: Date.now() });
+
+  // 작업 중에 캐릭터를 움직이면 자동으로 쉬기
+  useEffect(() => {
+    const onLeave = () => {
+      const sess = useStudyStore.getState().session;
+      if (sess?.status === 'active') studyAction(() => call('pauseSession', { sessionId: sess.id }));
+    };
+    // 자리에 앉으면 작업 시작 (쉬는 중이면 재개)
+    const onSeated = () => {
+      // 2층 라운지는 쉬는 곳이라 작업을 시작하지 않는다
+      if (useGameStore.getState().floor === 2) return;
+      const sess = useStudyStore.getState().session;
+      if (useStudyStore.getState().busy) return;
+      if (!sess) {
+        askNotificationOnce();
+        studyAction(() => call('startSession', { category: 'dev', title: '작업' }));
+      } else if (sess.status === 'paused') studyAction(() => call('resumeSession', { sessionId: sess.id }));
+    };
+    // 문으로 나가면: 기록(진행 중 작업) 저장 → 로그아웃
+    const onExit = () => {
+      setLeaving(true);
+      setTimeout(() => leaveAndSignOut(), 800);
+    };
+    gameEvents.on('leaveWhileWorking', onLeave);
+    gameEvents.on('seated', onSeated);
+    gameEvents.on('exitDoor', onExit);
+    return () => {
+      gameEvents.off('leaveWhileWorking', onLeave);
+      gameEvents.off('seated', onSeated);
+      gameEvents.off('exitDoor', onExit);
+    };
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -79,34 +134,30 @@ function MainScreen() {
   }, []);
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#1a1220]">
+    <div className="relative h-full w-full overflow-hidden bg-[#160d0a]">
       <PhaserGame />
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_45%,transparent_55%,rgb(12_7_18/0.55)_100%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_45%,rgb(255_150_70/0.06),transparent_45%,rgb(18_9_6/0.6)_100%)]" />
       <div className="pointer-events-none absolute inset-0">
         <div className="absolute top-3 left-3 sm:top-4 sm:left-4">
           <PlayerPlate onOpen={() => setCharOpen(true)} />
-          <MenuBar onCharacter={() => setCharOpen(true)} onShop={() => setShopOpen(true)} />
-          {narrow && (
-            <div className="mt-2">
-              <ClassPanel />
-            </div>
-          )}
+
         </div>
-        {!narrow && (
-          <div className="absolute top-4 right-4">
-            <ClassPanel />
-          </div>
-        )}
-        <div className="absolute inset-x-0 bottom-3 flex justify-center px-3 sm:bottom-4 sm:px-4">
-          <StudyPanel />
+        <div className="absolute inset-x-0 bottom-3 flex justify-center px-3 sm:bottom-4">
+          <TimerDock onOpen={() => setStatsOpen(true)} />
         </div>
-        <SeatHint />
-        <EmoteBar onEmote={sendEmote} />
         <Banners />
         <FocusCheckModal />
-        <SessionResult />
         {charOpen && <CharacterWindow onClose={() => setCharOpen(false)} />}
         {shopOpen && <ShopWindow onClose={() => setShopOpen(false)} />}
+        {statsOpen && <StatsWindow onClose={() => setStatsOpen(false)} />}
+        {leaving && (
+          <div className="screen-dim pointer-events-auto absolute inset-0 z-50 grid place-items-center bg-[#0f0907]">
+            <div className="text-center">
+              <img src="/icon.svg" alt="" className="mx-auto h-16 w-16 opacity-80" />
+              <div className="mt-3 text-sm text-muted">오늘 기록을 저장했어요. 또 와요!</div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

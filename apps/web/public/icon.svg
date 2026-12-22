@@ -1,36 +1,38 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#1e1b2e"/>
-  <ellipse cx="256" cy="440" rx="150" ry="34" fill="#000" opacity=".25"/>
-
-  <!-- 아래 책 -->
-  <path d="M126 365 256 430v40l-130-65z" fill="#f3e9d2"/>
-  <path d="M126 371 256 436M126 379 256 444M126 387 256 452M126 395 256 460" stroke="#d6c7a6" stroke-width="2"/>
-  <path d="M386 365 256 430v40l130-65z" fill="#4433a0"/>
-  <path d="M256 300l130 65-130 65-130-65z" fill="#7c5cf0"/>
-  <path d="M370 365 256 422" stroke="#9b82ff" stroke-width="4" opacity=".7"/>
-
-  <!-- 위 책 -->
-  <path d="M146 330 256 385v34l-110-55z" fill="#f3e9d2"/>
-  <path d="M146 337 256 392M146 345 256 400M146 353 256 408" stroke="#d6c7a6" stroke-width="2"/>
-  <path d="M366 330 256 385v34l110-55z" fill="#1f7fa8"/>
-  <path d="M256 275l110 55-110 55-110-55z" fill="#3fa7d6"/>
-
-  <!-- 불꽃: 두께(뒤판) → 빨강 → 주황 → 노랑 -->
-  <g transform="translate(0 -6)">
-    <path transform="translate(12 6)" fill="#a8281c" d="M256 335C190 335 160 290 168 240 174 200 200 180 205 140 225 165 228 190 238 200 236 160 250 120 290 85 288 130 310 160 330 175 335 160 333 145 330 130 360 165 355 230 345 270 335 310 305 335 256 335Z"/>
-    <path fill="#e8432e" d="M256 335C190 335 160 290 168 240 174 200 200 180 205 140 225 165 228 190 238 200 236 160 250 120 290 85 288 130 310 160 330 175 335 160 333 145 330 130 360 165 355 230 345 270 335 310 305 335 256 335Z"/>
-    <path fill="#f58a2c" d="M256 330C210 330 192 300 198 265 202 240 218 225 222 205 234 222 236 238 244 245 246 215 258 190 282 168 282 200 300 220 312 235 316 228 316 220 315 212 332 238 330 280 318 300 306 320 285 330 256 330Z"/>
-    <path fill="#ffd34d" d="M256 328C228 328 218 308 222 288 226 268 240 258 246 240 254 254 258 262 262 266 266 250 274 238 286 228 288 250 300 262 302 282 304 310 284 328 256 328Z"/>
-  </g>
-
-  <!-- 복셀 불씨 -->
-  <g>
-    <path d="M168 128l12 6-12 6-12-6z" fill="#ffd34d"/><path d="M156 134l12 6v12l-12-6z" fill="#f58a2c"/><path d="M180 134l-12 6v12l12-6z" fill="#c9561f"/>
-  </g>
-  <g>
-    <path d="M362 96l9 4.5-9 4.5-9-4.5z" fill="#ffd34d"/><path d="M353 100.5l9 4.5v9l-9-4.5z" fill="#f58a2c"/><path d="M371 100.5l-9 4.5v9l9-4.5z" fill="#c9561f"/>
-  </g>
-  <g>
-    <path d="M384 196l7 3.5-7 3.5-7-3.5z" fill="#ffd34d"/><path d="M377 199.5l7 3.5v7l-7-3.5z" fill="#f58a2c"/><path d="M391 199.5l-7 3.5v7l7-3.5z" fill="#c9561f"/>
-  </g>
+  <defs>
+    <linearGradient id="cup" x1="0" x2="1">
+      <stop offset="0" stop-color="#f6ecdd"/>
+      <stop offset=".55" stop-color="#eadbc5"/>
+      <stop offset="1" stop-color="#cdb79b"/>
+    </linearGradient>
+    <linearGradient id="sleeve" x1="0" x2="1">
+      <stop offset="0" stop-color="#c47a42"/>
+      <stop offset=".55" stop-color="#ad6534"/>
+      <stop offset="1" stop-color="#8a4c26"/>
+    </linearGradient>
+    <linearGradient id="lid" x1="0" x2="1">
+      <stop offset="0" stop-color="#6a4632"/>
+      <stop offset="1" stop-color="#4a2f22"/>
+    </linearGradient>
+    <linearGradient id="f1" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#e8622f"/>
+      <stop offset="1" stop-color="#ffb04a"/>
+    </linearGradient>
+    <linearGradient id="f2" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#ffb04a"/>
+      <stop offset="1" stop-color="#fff0c2"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="256" cy="458" rx="110" ry="22" fill="#000" opacity=".16"/>
+  <!-- 컵 몸통 (아래로 좁아지는 원통) -->
+  <path d="M166 250 L188 432 A68 26 0 0 0 324 432 L346 250 Z" fill="url(#cup)"/>
+  <!-- 슬리브 -->
+  <path d="M175 318 L183 382 A73 28 0 0 0 329 382 L337 318 A81 31 0 0 1 175 318 Z" fill="url(#sleeve)"/>
+  <!-- 뚜껑 -->
+  <path d="M154 244 A102 38 0 0 1 358 244 L352 262 A96 36 0 0 1 160 262 Z" fill="url(#lid)"/>
+  <ellipse cx="256" cy="240" rx="92" ry="32" fill="#7a5440"/>
+  <ellipse cx="256" cy="238" rx="70" ry="23" fill="#5e3e2e"/>
+  <!-- 마시는 구멍에서 피어오르는 불꽃: 마음을 태우는 커피 -->
+  <path fill="url(#f1)" d="M262 236c-38 0-56-24-51-54 4-24 22-35 25-58 13 17 14 30 21 37 2-32 15-58 41-78 0 34 19 54 30 69 5-7 6-15 4-22 18 24 15 58 2 77-11 19-37 29-72 29z"/>
+  <path fill="url(#f2)" d="M262 232c-22 0-33-15-30-33 3-16 15-24 18-39 8 12 10 20 15 24 3-19 11-32 24-43 1 22 13 35 19 48 3-4 3-9 3-13 9 17 7 35-1 46-8 6-23 10-48 10z"/>
 </svg>

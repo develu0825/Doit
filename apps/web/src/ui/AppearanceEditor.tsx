@@ -26,7 +26,7 @@ export function AppearanceEditor({ value, onChange }: { value: Appearance; onCha
                 key={i}
                 aria-label={`${PART_LABEL[k]} ${i + 1}`}
                 onClick={() => onChange({ ...value, [k]: i })}
-                className={`h-6 w-6 rounded-md transition ${value[k] === i ? 'ring-2 ring-accent ring-offset-2 ring-offset-[#1a1429]' : 'ring-1 ring-white/10 hover:ring-white/30'}`}
+                className={`h-6 w-6 rounded-md transition ${value[k] === i ? 'ring-2 ring-accent ring-offset-2 ring-offset-[#21170f]' : 'ring-1 ring-white/10 hover:ring-white/30'}`}
                 style={{ background: hex(c) }}
               />
             ))}

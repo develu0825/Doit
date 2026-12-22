@@ -6,7 +6,7 @@ import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
 import { connectDatabaseEmulator, getDatabase, onDisconnect, ref, remove, set } from 'firebase/database';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 import { CATEGORIES, randomAppearance, type Category } from '@doit/shared';
-import { buildCafe } from '../apps/web/src/game/world/cafe';
+import { buildCafe, buildLounge } from '../apps/web/src/game/world/cafe';
 
 const [inviteCode, countArg] = process.argv.slice(2);
 if (!inviteCode) {
@@ -33,7 +33,7 @@ interface Bot {
   stop: () => Promise<void>;
 }
 
-async function spawn(i: number): Promise<Bot> {
+async function spawn(i: number, sleeper = false): Promise<Bot> {
   const app = initializeApp({ apiKey: 'demo-key', projectId, appId: `bot${i}`, databaseURL: `https://${projectId}-default-rtdb.firebaseio.com` }, `bot${i}`);
   const auth = getAuth(app);
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
@@ -51,7 +51,30 @@ async function spawn(i: number): Promise<Bot> {
   const me = ref(db, `rooms/${classId}/presence/${user.uid}`);
   await onDisconnect(me).remove();
 
-  const studying = i % 3 !== 2; // 3명 중 2명은 공부, 1명은 산책
+  const studying = !sleeper; // 1층은 작업, 2층 라운지 봇은 잠
+
+  if (sleeper) {
+    // 2층: 소파에 눕거나 빈백에 기대 잔다
+    const lounge = buildLounge();
+    const restSeats = lounge.seats.filter((s) => s.rest);
+    const seat = restSeats[i % restSeats.length]!;
+    await set(me, {
+      ...base,
+      col: seat.col + 0.5,
+      row: seat.row + 0.5,
+      facing: seat.facing,
+      pose: seat.rest,
+      seatId: seat.id,
+      floor: 2,
+      state: 'idle',
+      category: null,
+      title: null,
+      studySec: 0,
+      studyAt: 0,
+    });
+    console.log(`  ${name}: 2층 ${seat.zone} 에서 자는 중`);
+    return { name, stop: async () => void (await remove(me).catch(() => {})) };
+  }
   const timers: ReturnType<typeof setInterval>[] = [];
   let emote: { e: string; at: number } | null = null;
   let sessionId: string | null = null;
@@ -123,6 +146,8 @@ async function spawn(i: number): Promise<Bot> {
 console.log(`봇 ${COUNT}명을 반(${inviteCode})에 보내는 중…`);
 const bots: Bot[] = [];
 for (let i = 0; i < COUNT; i++) bots.push(await spawn(i));
+// 2층 라운지에서 자는 봇 두 명
+for (let i = 0; i < 2; i++) bots.push(await spawn(COUNT + i, true));
 console.log('준비 완료. Ctrl+C 로 종료');
 
 const shutdown = async () => {

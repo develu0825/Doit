@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { shade, type BoxFaces, type Poly } from './voxel';
+import { trackBounds } from './bake';
 
 export * from './voxel';
 
@@ -38,6 +39,17 @@ export function depthOf(col: number, row: number): number {
 export function fillPolys(g: Phaser.GameObjects.Graphics, polys: Poly[], ox = 0, oy = 0) {
   for (const p of polys) {
     const pts = p.pts;
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const [x, y] of pts) {
+      if (x < x0) x0 = x;
+      if (y < y0) y0 = y;
+      if (x > x1) x1 = x;
+      if (y > y1) y1 = y;
+    }
+    trackBounds(g, x0 + ox, y0 + oy, x1 + ox, y1 + oy);
     if (p.colors || Array.isArray(p.alpha)) {
       // 꼭짓점별 색/투명도: 삼각형으로 나눠서 그라디언트로 칠한다 (WebGL)
       const cs = p.colors ?? pts.map(() => p.color);
@@ -49,12 +61,11 @@ export function fillPolys(g: Phaser.GameObjects.Graphics, polys: Poly[], ox = 0,
       }
       continue;
     }
+    // 볼록 다각형이라 삼각형 부채꼴로 바로 그린다 (fillPath 는 매 프레임 earcut 분할을 해서 느림)
     g.fillStyle(p.color, (p.alpha as number | undefined) ?? 1);
-    g.beginPath();
-    g.moveTo(pts[0]![0] + ox, pts[0]![1] + oy);
-    for (let i = 1; i < pts.length; i++) g.lineTo(pts[i]![0] + ox, pts[i]![1] + oy);
-    g.closePath();
-    g.fillPath();
+    for (let k = 1; k < pts.length - 1; k++) {
+      g.fillTriangle(pts[0]![0] + ox, pts[0]![1] + oy, pts[k]![0] + ox, pts[k]![1] + oy, pts[k + 1]![0] + ox, pts[k + 1]![1] + oy);
+    }
   }
 }
 

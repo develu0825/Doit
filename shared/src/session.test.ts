@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeCredit, dateKeyKST, FOCUS_CHECK_GRACE_SEC, isFocusCheckDue } from './session';
+import { computeCredit, dateKeyKST, FOCUS_CHECK_GRACE_SEC, isFocusCheckDue, timelineSlots } from './session';
 import { DAILY_CAP_SEC } from './progression';
 
 const T0 = Date.UTC(2026, 11, 22, 3, 0, 0); // 12:00 KST
@@ -55,5 +55,17 @@ describe('dateKeyKST', () => {
   it('uses Korean midnight as the day boundary', () => {
     expect(dateKeyKST(Date.UTC(2026, 11, 22, 14, 59))).toBe('20261222'); // 23:59 KST
     expect(dateKeyKST(Date.UTC(2026, 11, 22, 15, 0))).toBe('20261223'); // 00:00 KST
+  });
+});
+
+describe('timelineSlots', () => {
+  it('splits credit across 10-minute KST slots', () => {
+    // 12:05 KST 에 끝난 15분 → 11:50~12:00 (71번 칸) 10분, 12:00~12:05 (72번 칸) 5분
+    const end = Date.UTC(2026, 11, 22, 3, 5, 0);
+    expect(timelineSlots(end, 900)).toEqual({ 71: 600, 72: 300 });
+  });
+  it('drops the part before midnight', () => {
+    const end = Date.UTC(2026, 11, 22, 15, 1, 0); // 00:01 KST
+    expect(timelineSlots(end, 300)).toEqual({ 0: 60 });
   });
 });

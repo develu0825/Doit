@@ -46,7 +46,7 @@ export function OnboardingScreen() {
   }
 
   return (
-    <div className="relative flex min-h-full items-center justify-center overflow-auto bg-[#120c1a] p-4">
+    <div className="relative flex min-h-full items-center justify-center overflow-auto bg-[#1a120d] p-4">
       <div className="fixed inset-0">
         <TitleBackdrop />
       </div>

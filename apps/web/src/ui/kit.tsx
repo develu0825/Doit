@@ -43,7 +43,7 @@ export function Bar({ value, max, tone }: { value: number; max: number; tone?: '
 
 export function Modal({ children, onClose, title }: { children: ReactNode; onClose?: () => void; title?: string }) {
   return (
-    <div className="pointer-events-auto absolute inset-0 z-50 grid place-items-center bg-[#0b0815]/60 p-4 backdrop-blur-[2px]" onClick={onClose}>
+    <div className="pointer-events-auto absolute inset-0 z-50 grid place-items-center bg-[#0f0907]/60 p-4 backdrop-blur-[2px]" onClick={onClose}>
       <div className="panel pop-in relative max-h-[92vh] overflow-auto p-5" onClick={(e) => e.stopPropagation()}>
         {(title || onClose) && (
           <div className="mb-4 flex items-center justify-between gap-4">

@@ -9,8 +9,12 @@ export interface PresenceState {
   col: number;
   row: number;
   facing: Facing;
+  /** 이동 중 바라보는 각도 (없으면 facing) */
+  angle?: number;
   pose: Pose;
   seatId: string | null;
+  /** 층 (없으면 1층) */
+  floor?: 1 | 2;
   state: 'idle' | 'studying' | 'break';
   category: Category | null;
   title: string | null;
@@ -41,13 +45,14 @@ export interface Bubble {
 }
 
 /** 머리 위 말풍선 */
-export function bubbleFor(p: Pick<PresenceState, 'state' | 'category' | 'title' | 'studySec' | 'studyAt' | 'emote'>, now: number): Bubble | null {
+export function bubbleFor(p: Pick<PresenceState, 'state' | 'category' | 'title' | 'studySec' | 'studyAt' | 'emote'> & { pose?: Pose }, now: number): Bubble | null {
   if (p.emote && now - p.emote.at < EMOTE_MS) return { text: p.emote.e };
+  if (p.pose === 'sleep' || p.pose === 'lie' || p.pose === 'lean') return { text: '쿨쿨…' };
   if (p.state === 'studying' && p.category) {
     // 서버와 같은 상한 안에서만 흘러가게 보인다
     const live = p.studySec + Math.min(150, Math.max(0, (now - p.studyAt) / 1000));
     const time = clock(live);
-    return { text: `${CATEGORIES[p.category].label} ${time}`, detail: `${short(p.title ?? '', 24)} · ${time}` };
+    return { text: `작업 중 ${time}`, detail: `${CATEGORIES[p.category].label} · ${short(p.title ?? '', 24)} · ${time}` };
   }
   if (p.state === 'break') return { text: '쉬는 중' };
   return null;

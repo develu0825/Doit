@@ -55,3 +55,27 @@ export function computeCredit({ lastBeatMs, nowMs, focusCheckAtMs, dailyUsedSec 
 export function isFocusCheckDue(nowMs: number, focusCheckAtMs: number): boolean {
   return nowMs >= focusCheckAtMs && nowMs <= focusCheckAtMs + FOCUS_CHECK_GRACE_SEC * 1000;
 }
+
+/** 하루 타임라인 칸 크기 (초). 10분 × 144칸 = 24시간 */
+export const TIMELINE_SLOT_SEC = 600;
+export const TIMELINE_SLOTS = 144;
+
+/**
+ * 인정된 구간 [endMs - creditSec, endMs] 를 한국 시간 기준 10분 칸들로 나눈다.
+ * 자정을 넘는 부분은 오늘 칸만 남긴다 (오늘 dailyStats 에 기록하므로).
+ */
+export function timelineSlots(endMs: number, creditSec: number): Record<number, number> {
+  const out: Record<number, number> = {};
+  if (creditSec <= 0) return out;
+  const kstEnd = endMs + 9 * 3600 * 1000;
+  const dayStart = Math.floor(kstEnd / 86400000) * 86400000;
+  let t = Math.max(kstEnd - creditSec * 1000, dayStart);
+  while (t < kstEnd) {
+    const slot = Math.floor((t - dayStart) / (TIMELINE_SLOT_SEC * 1000));
+    const slotEnd = dayStart + (slot + 1) * TIMELINE_SLOT_SEC * 1000;
+    const until = Math.min(slotEnd, kstEnd);
+    out[slot] = (out[slot] ?? 0) + Math.round((until - t) / 1000);
+    t = until;
+  }
+  return out;
+}
