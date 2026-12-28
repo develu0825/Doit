@@ -59,7 +59,11 @@ const RUN = Date.now().toString(36).slice(-4);
 const { buildSync } = await import('esbuild');
 const sharedOut = join(tmpdir(), `doit-smoke-shared-${process.pid}.mjs`);
 buildSync({ entryPoints: [new URL('../shared/src/index.ts', import.meta.url).pathname], bundle: true, format: 'esm', platform: 'node', outfile: sharedOut, logLevel: 'warning' });
-const { appearanceKey: lookKey } = await import(sharedOut);
+const S = await import(sharedOut);
+const lookKey = S.appearanceKey;
+// 가격은 shared 의 값으로 계산한다 (물가를 바꿔도 테스트를 고칠 필요 없게)
+const LOOK_COST = S.APPEARANCE_CHANGE_COST;
+const price = { menu: (id) => S.MENU_BY_ID[id].price, item: (id) => S.ITEM_BY_ID[id].price, tag: (id) => S.TAG_BY_ID[id].price, deco: (id) => S.DECOS.find((d) => d.id === id).price, fw: (id) => S.FIREWORK_BY_ID[id].price };
 const STYLES = ['short', 'long', 'spiky', 'bob'];
 /** 아직 아무도 안 쓰는 외형 */
 async function freeLook() {
@@ -119,16 +123,16 @@ await C.call('createProfile', { name: `민수${RUN}`, appearance: lookC });
 console.log('  다른 이름·외형이면 생성');
 
 // 외형 바꾸기: 새 외형을 선점하고 예전 외형은 풀어 준다
-// 외형 바꾸기는 20코인 (처음 만들 때는 무료)
+// 외형 바꾸기는 코인이 든다 (처음 만들 때는 무료)
 const newA = await freeLook();
 await rejects(A.call('updateAppearance', { appearance: newA }), 'failed-precondition', '코인 없으면 외형 변경 거부');
-await admin.doc(`users/${uidA}`).update({ coins: 20 });
+await admin.doc(`users/${uidA}`).update({ coins: LOOK_COST });
 await A.call('updateAppearance', { appearance: newA });
 assert.equal(lookKey((await admin.doc(`users/${uidA}`).get()).get('appearance')), lookKey(newA));
-assert.equal((await admin.doc(`users/${uidA}`).get()).get('coins'), 0, '외형 변경 20코인 차감');
+assert.equal((await admin.doc(`users/${uidA}`).get()).get('coins'), 0, '외형 변경 코인 차감');
 assert.equal((await admin.doc(`looks/${lookKey(lookA)}`).get()).exists, false, '예전 외형 선점 해제');
 console.log('  updateAppearance 로 외형 변경');
-await admin.doc(`users/${uidC}`).update({ coins: 20 });
+await admin.doc(`users/${uidC}`).update({ coins: LOOK_COST });
 await C.call('updateAppearance', { appearance: lookA });
 assert.equal(lookKey((await admin.doc(`users/${uidC}`).get()).get('appearance')), lookKey(lookA));
 console.log('  풀린 외형은 다른 사람이 쓸 수 있음');
@@ -191,7 +195,7 @@ console.log('성장 (M2)');
 let me = (await admin.doc(`users/${uidA}`).get()).data();
 assert.ok(Math.abs(me.xp - 3.5) < 0.05, `210초 → XP 3.5 (got ${me.xp})`);
 assert.ok(Math.abs(me.statXp.dev - 3.5) < 0.05, '개발 작업 → 개발력 경험치');
-assert.ok(Math.abs(me.coins - 13.5) < 0.05, `코인 = 3.5분 + 첫 출석 10 (got ${me.coins})`);
+assert.ok(Math.abs(me.coins - (3.5 * S.COINS_PER_MINUTE + S.STREAK_COIN_UNIT)) < 0.05, `코인 = 3.5분 + 첫 출석 (got ${me.coins})`);
 assert.equal(me.streak, 1);
 console.log(`  XP ${me.xp.toFixed(1)}, 개발력 ${me.statXp.dev.toFixed(1)}분, 코인 ${me.coins.toFixed(1)}, 연속 ${me.streak}일`);
 await rejects(A.call('allocateStat', { stat: 'dev', points: 1 }), 'failed-precondition', '포인트 없으면 스탯 찍기 거부');
@@ -223,7 +227,7 @@ assert.equal(daily.byCategory.dev, validSec);
 console.log(`  종료 → dailyStats 개발 ${validSec}초 기록`);
 
 console.log('상점 (M5)');
-await admin.doc(`users/${uidA}`).update({ coins: 100 });
+await admin.doc(`users/${uidA}`).update({ coins: price.item('crown') - 1 });
 await rejects(A.call('buyItem', { itemId: 'crown' }), 'failed-precondition', '코인 부족하면 구매 거부');
 await rejects(A.call('equipItem', { slot: 'hat', itemId: 'crown' }), 'failed-precondition', '없는 아이템 장착 거부');
 await admin.doc(`users/${uidA}`).update({ coins: 1000 });
@@ -232,9 +236,9 @@ await rejects(A.call('buyItem', { itemId: 'crown' }), 'already-exists', '같은 
 await rejects(A.call('equipItem', { slot: 'face', itemId: 'crown' }), 'invalid-argument', '다른 슬롯 장착 거부');
 await A.call('equipItem', { slot: 'hat', itemId: 'crown' });
 me = (await admin.doc(`users/${uidA}`).get()).data();
-assert.equal(me.coins, 500);
+assert.equal(me.coins, 1000 - price.item('crown'));
 assert.equal(me.equipped.hat, 'crown');
-console.log('  왕관 구매(1000→500) + 장착');
+console.log('  왕관 구매 + 장착');
 await A.call('equipItem', { slot: 'hat', itemId: null });
 assert.equal((await admin.doc(`users/${uidA}`).get()).get('equipped.hat'), undefined);
 console.log('  장착 해제');
@@ -249,14 +253,14 @@ console.log('음악 신청');
   await rejects(B.call('requestSong', { room, url: 'https://example.com/watch?v=jNQXAC9IVRw' }), 'invalid-argument', '유튜브 링크가 아니면 거부');
   await rejects(B.call('requestSong', { room: 'cafe-9-9', url: 'jNQXAC9IVRw' }), 'invalid-argument', '없는 방 거부');
   await rejects(B.call('requestSong', { room: 'cafe-2-1', url: 'jNQXAC9IVRw' }), 'permission-denied', '다른 반 카페에는 신청 거부');
-  await admin.doc(`users/${uidB}`).update({ coins: 10 });
+  await admin.doc(`users/${uidB}`).update({ coins: S.SONG_COST - 1 });
   await rejects(B.call('requestSong', { room, url: 'https://youtu.be/jNQXAC9IVRw' }), 'failed-precondition', '코인 부족하면 거부');
   assert.equal((await music.get()).exists(), false, '거부되면 아무것도 안 올라감');
   await admin.doc(`users/${uidB}`).update({ coins: 100 });
   // 유튜브 oEmbed 로 제목을 가져온다 (에뮬레이터가 오프라인이면 id 가 제목)
   const first = await B.call('requestSong', { room, url: 'https://youtu.be/jNQXAC9IVRw' });
   assert.equal(first.position, 0, '비어 있으면 바로 재생');
-  assert.equal((await admin.doc(`users/${uidB}`).get()).get('coins'), 70, '30코인 차감');
+  assert.equal((await admin.doc(`users/${uidB}`).get()).get('coins'), 100 - S.SONG_COST, '신청 코인 차감');
   let state = (await music.get()).val();
   assert.equal(state.now.id, 'jNQXAC9IVRw');
   assert.equal(state.now.by, uidB);
@@ -267,7 +271,7 @@ console.log('음악 신청');
   const third = await B.call('requestSong', { room, url: 'jNQXAC9IVRw' });
   assert.equal(third.position, 2);
   await rejects(B.call('requestSong', { room, url: 'jNQXAC9IVRw' }), 'resource-exhausted', '한 사람 대기 2곡 넘으면 거부');
-  assert.equal((await admin.doc(`users/${uidB}`).get()).get('coins'), 10, '거부된 신청은 코인 안 받음');
+  assert.equal((await admin.doc(`users/${uidB}`).get()).get('coins'), 100 - 3 * S.SONG_COST, '거부된 신청은 코인 안 받음');
   const key = state.now.key;
   // 다음 곡: 다른 곡 key 면 무시, 20초 전이면 무시, 지나면 한 번만
   assert.equal((await A.call('nextSong', { room, key: 'not-this-song' })).advanced, false, '다른 곡 key 는 무시');
@@ -298,16 +302,18 @@ console.log('코인 사용처');
   await rejects(B.call('orderMenu', { itemId: 'latte' }), 'failed-precondition', '코인 없으면 주문 거부');
   await rejects(B.call('orderMenu', { itemId: 'pizza' }), 'invalid-argument', '없는 메뉴 거부');
   assert.equal((await userB()).cafeBuff, undefined, '거부되면 효과 없음');
-  await admin.doc(`users/${uidB}`).update({ coins: 50 });
+  // 카페라떼 두 번 사고 나면 아메리카노도 못 살 만큼만
+  const startB = 2 * price.menu('latte') + price.menu('americano') - 1;
+  await admin.doc(`users/${uidB}`).update({ coins: startB });
   const t0 = Date.now();
   const o1 = await B.call('orderMenu', { itemId: 'latte' });
   let u = await userB();
-  assert.equal(u.coins, 30, '카페라떼 20코인 차감');
+  assert.equal(u.coins, startB - price.menu('latte'), '카페라떼 코인 차감');
   assert.equal(u.cafeBuff.itemId, 'latte');
   assert.ok(Math.abs(u.cafeBuff.until - (t0 + 30 * 60_000)) < 10_000, '30분 효과');
   const o2 = await B.call('orderMenu', { itemId: 'latte' });
   assert.ok(Math.abs(o2.until - (o1.until + 30 * 60_000)) < 10_000, '같은 메뉴는 시간 연장');
-  assert.equal((await userB()).coins, 10);
+  assert.equal((await userB()).coins, startB - 2 * price.menu('latte'));
   await rejects(B.call('orderMenu', { itemId: 'americano' }), 'failed-precondition', '남은 코인보다 비싼 메뉴 거부');
   console.log('  주문 → 코인 차감 + 효과, 같은 메뉴는 연장');
   // 효과 중 작업하면 XP +5%
@@ -335,7 +341,7 @@ console.log('코인 사용처');
   await rejects(B.call('setDesk', { laptop: 'mint', drink: 'latte', deco: 'plant' }), 'failed-precondition', '안 산 소품 놓기 거부');
   await B.call('setDesk', { laptop: 'mint', drink: 'latte', deco: 'lamp' });
   u = await userB();
-  assert.equal(u.coins, 80, '스탠드 120코인 차감');
+  assert.equal(u.coins, 200 - price.deco('lamp'), '스탠드 코인 차감');
   assert.deepEqual(u.deskOwned, ['lamp']);
   assert.deepEqual(u.desk, { laptop: 'mint', drink: 'latte', deco: 'lamp' });
   await B.call('setDesk', { laptop: 'mint', drink: 'latte', deco: null });
@@ -351,13 +357,13 @@ console.log('코인 사용처');
   await rejects(B.call('setTag', { color: 'f_gold', frame: null, title: null }), 'invalid-argument', '종류가 다른 꾸미기 거부');
   await B.call('setTag', { color: 'c_mint', frame: 'f_gold', title: 't_focusgod' });
   u = await userB();
-  assert.equal(u.coins, 1000 - 100 - 200 - 500, '이름 색 100 + 테두리 200 + 집중의 신 500');
+  assert.equal(u.coins, 1000 - price.tag('c_mint') - price.tag('f_gold') - price.tag('t_focusgod'), '이름 색 + 테두리 + 집중의 신');
   assert.deepEqual(u.tag, { color: 'c_mint', frame: 'f_gold', title: 't_focusgod' });
   await B.call('setTag', { color: null, frame: 'f_gold', title: null });
   assert.deepEqual((await userB()).tag, { frame: 'f_gold' });
   console.log('  이름표 구매 + 고르기');
 
-  // 외형: 그대로면 무료, 이름만 바꾸면 무료, 바뀌면 20코인
+  // 외형: 그대로면 무료, 이름만 바꾸면 무료, 바뀌면 코인
   await admin.doc(`users/${uidB}`).update({ coins: 0 });
   const lookB = (await userB()).appearance;
   await B.call('updateAppearance', { appearance: lookB });
@@ -369,9 +375,9 @@ console.log('코인 사용처');
   await admin.doc(`users/${uidB}`).update({ coins: 25 });
   await B.call('createProfile', { name: `영희4${RUN}`, appearance: lookB2 });
   u = await userB();
-  assert.equal(u.coins, 5, '외형 변경 20코인');
+  assert.equal(u.coins, 25 - LOOK_COST, '외형 변경 코인');
   assert.equal(u.name, `영희4${RUN}`);
-  console.log('  외형 바꾸기 20코인, 이름 바꾸기 무료');
+  console.log(`  외형 바꾸기 ${LOOK_COST}코인, 이름 바꾸기 무료`);
   await rejects(setDoc(doc(B.db, 'users', uidB), { cafeBuff: { itemId: 'cheesecake', until: Date.now() + 1e9 } }, { merge: true }), 'permission-denied', '클라이언트 메뉴 효과 수정 거부');
   await rejects(setDoc(doc(B.db, 'users', uidB), { tagOwned: ['t_focusgod'] }, { merge: true }), 'permission-denied', '클라이언트 보유 목록 수정 거부');
 }
@@ -388,24 +394,25 @@ console.log('반 공동 기금');
   await rejects(B.call('donateFund', { amount: 5 }), 'invalid-argument', '최소 금액 미만 거부');
   await rejects(B.call('donateFund', { amount: 1001 }), 'invalid-argument', '한 번 최대 금액 초과 거부');
   await rejects(B.call('donateFund', { amount: 12.5 }), 'invalid-argument', '소수 금액 거부');
-  let r = await B.call('donateFund', { amount: 250 });
-  assert.equal(r.fund, 250);
-  assert.deepEqual(r.unlocked, [], '300 전엔 아무것도 안 열림');
+  // 문턱: 액자 180, 화분 300, 러그 480, 캣타워 600, 꼬마전구 720
+  let r = await B.call('donateFund', { amount: 150 });
+  assert.equal(r.fund, 150);
+  assert.deepEqual(r.unlocked, [], '첫 문턱 전엔 아무것도 안 열림');
   r = await B.call('donateFund', { amount: 100 });
-  assert.equal(r.fund, 350);
-  assert.deepEqual(r.unlocked, ['gallery'], '300 넘으면 첫 장식 열림');
-  assert.equal((await admin.doc(`users/${uidB}`).get()).get('coins'), 650, '기부한 만큼 차감');
+  assert.equal(r.fund, 250);
+  assert.deepEqual(r.unlocked, ['gallery'], '첫 문턱 넘으면 첫 장식 열림');
+  assert.equal((await admin.doc(`users/${uidB}`).get()).get('coins'), 750, '기부한 만큼 차감');
   await admin.doc(`users/${uidA}`).update({ coins: 1000 });
-  r = await A.call('donateFund', { amount: 1000 });
-  assert.equal(r.fund, 1350);
+  r = await A.call('donateFund', { amount: 500 });
+  assert.equal(r.fund, 750);
   assert.deepEqual(r.unlocked, ['plants', 'rug', 'catTower', 'stringLights'], '한 번에 여러 문턱');
   const fd = (await fundRef.get()).data();
-  assert.equal(fd.donors[uidB].total, 350, '사람별 누적');
-  assert.equal(fd.donors[uidA].total, 1000);
+  assert.equal(fd.donors[uidB].total, 250, '사람별 누적');
+  assert.equal(fd.donors[uidA].total, 500);
   await admin.doc(`users/${uidB}`).update({ coins: 5 });
   await rejects(B.call('donateFund', { amount: 10 }), 'failed-precondition', '코인 부족하면 기부 거부');
-  assert.equal((await fundRef.get()).get('fund'), 1350, '거부되면 기금 그대로');
-  assert.equal((await getDoc(doc(C.db, 'classFunds', classId))).get('fund'), 1350, '다른 반 사람도 기금 읽기 (광장 간판)');
+  assert.equal((await fundRef.get()).get('fund'), 750, '거부되면 기금 그대로');
+  assert.equal((await getDoc(doc(C.db, 'classFunds', classId))).get('fund'), 750, '다른 반 사람도 기금 읽기 (광장 간판)');
   await rejects(setDoc(doc(B.db, 'classFunds', classId), { fund: 99999 }), 'permission-denied', '클라이언트 기금 수정 거부');
   console.log('  기부 → 누적 → 문턱마다 장식 열림');
 }
@@ -415,30 +422,32 @@ console.log('광장 폭죽');
   const list = rtdb.ref('rooms/plaza/fireworks');
   await list.remove();
   await rtdb.ref(`rooms/plaza/presence/${uidB}`).remove();
-  await admin.doc(`users/${uidB}`).update({ coins: 120, fireworkAt: 0 });
+  // 금빛을 쏘고 나면 오색은 되고 하트는 안 될 만큼
+  const fwStart = price.fw('gold') + price.fw('color') + 10;
+  await admin.doc(`users/${uidB}`).update({ coins: fwStart, fireworkAt: 0 });
   await rejects(B.call('launchFirework', { kind: 'gold' }), 'failed-precondition', '광장에 없으면 거부');
   await rtdb.ref(`rooms/plaza/presence/${uidB}`).set({ name: 'b', col: 1, row: 1, state: 'idle' });
   await rejects(B.call('launchFirework', { kind: 'nuke' }), 'invalid-argument', '없는 폭죽 거부');
   await B.call('launchFirework', { kind: 'gold' });
-  assert.equal((await admin.doc(`users/${uidB}`).get()).get('coins'), 70, '50코인 차감');
+  assert.equal((await admin.doc(`users/${uidB}`).get()).get('coins'), fwStart - price.fw('gold'), '폭죽 코인 차감');
   let evs = Object.values((await list.get()).val() ?? {});
   assert.equal(evs.length, 1);
   assert.equal(evs[0].by, uidB);
   assert.equal(evs[0].kind, 'gold');
   assert.ok(Math.abs(evs[0].at - Date.now()) < 10_000, '서버 시각');
   await rejects(B.call('launchFirework', { kind: 'color' }), 'resource-exhausted', '10초 안에 또 쏘기 거부');
-  assert.equal((await admin.doc(`users/${uidB}`).get()).get('coins'), 70, '거부되면 코인 그대로');
+  assert.equal((await admin.doc(`users/${uidB}`).get()).get('coins'), fwStart - price.fw('gold'), '거부되면 코인 그대로');
   await admin.doc(`users/${uidB}`).update({ fireworkAt: Date.now() - 11_000 });
-  await rejects(B.call('launchFirework', { kind: 'heart' }), 'failed-precondition', '코인 부족 (하트 100) 거부');
+  await rejects(B.call('launchFirework', { kind: 'heart' }), 'failed-precondition', '코인 부족 (하트) 거부');
   // 1분 지난 기록은 다음에 쏠 때 치운다
   await list.child('old-one').set({ by: 'x', byName: 'x', kind: 'gold', at: Date.now() - 120_000 });
   await B.call('launchFirework', { kind: 'color' });
-  assert.equal((await admin.doc(`users/${uidB}`).get()).get('coins'), 20);
+  assert.equal((await admin.doc(`users/${uidB}`).get()).get('coins'), 10);
   evs = (await list.get()).val() ?? {};
   assert.equal(evs['old-one'], undefined, '오래된 폭죽 정리');
   assert.equal(Object.keys(evs).length, 2);
   await rtdb.ref(`rooms/plaza/presence/${uidB}`).remove();
-  console.log('  폭죽 50코인 + 10초 제한 + 오래된 기록 정리');
+  console.log('  폭죽 코인 + 10초 제한 + 오래된 기록 정리');
 }
 
 console.log('고양이 용품');
@@ -457,7 +466,7 @@ console.log('고양이 용품');
   const treat = (uid, t) => ({ uid, name: 'x', kind: 'treat', at: t, busy: t + 15_000, until: t + 15_000, col: 3, row: 2 });
   await lock.set(treat(uidB, at));
   await B.call('payChuru', { room, catId: cat, at });
-  assert.equal(await coinsB(), 90, '츄르 10코인');
+  assert.equal(await coinsB(), 100 - S.CHURU_COST, '츄르 코인');
   const paid = (await lock.get()).val();
   assert.ok(paid.paidAt >= at, '잠금에 결제 시각');
   assert.ok(paid.busy > paid.paidAt && paid.until >= paid.busy, '반응·쿨타임은 결제 시각부터');
@@ -466,17 +475,19 @@ console.log('고양이 용품');
   const at2 = Date.now();
   await lock.set(treat(uidA, at2));
   await rejects(B.call('payChuru', { room, catId: cat, at: at2 }), 'failed-precondition', '남의 잠금으로 결제 거부');
-  assert.equal(await coinsB(), 90, '거부되면 코인 그대로');
+  assert.equal(await coinsB(), 100 - S.CHURU_COST, '거부되면 코인 그대로');
   await rejects(C.call('payChuru', { room, catId: cat, at: at2 }), 'permission-denied', '다른 반(반 없음) 고양이 거부');
   await rejects(B.call('payChuru', { room, catId: 'cat-tiger', at: at2 }), 'invalid-argument', '없는 고양이 거부');
   await lock.remove();
 
-  await admin.doc(`users/${uidB}`).update({ coins: 400 });
+  // 방석·옷 하나 사고 나면 옷 하나는 더 못 살 만큼
+  const goodsStart = S.CUSHION_COST + 2 * S.OUTFIT_COST - 1;
+  await admin.doc(`users/${uidB}`).update({ coins: goodsStart });
   await B.call('buyCatGoods', { room, catId: cat, item: 'cushion' });
-  assert.equal(await coinsB(), 200, '방석 200');
+  assert.equal(await coinsB(), goodsStart - S.CUSHION_COST, '방석');
   await rejects(B.call('buyCatGoods', { room, catId: cat, item: 'cushion' }), 'already-exists', '방석 두 번 거부');
   await B.call('buyCatGoods', { room, catId: cat, item: 'scarf' });
-  assert.equal(await coinsB(), 50, '옷 150');
+  assert.equal(await coinsB(), goodsStart - S.CUSHION_COST - S.OUTFIT_COST, '옷');
   await rejects(B.call('buyCatGoods', { room, catId: cat, item: 'scarf' }), 'already-exists', '이미 입은 옷 거부');
   await rejects(B.call('buyCatGoods', { room, catId: cat, item: 'ribbon' }), 'failed-precondition', '코인 부족하면 옷 거부');
   await rejects(B.call('buyCatGoods', { room, catId: cat, item: 'crown' }), 'invalid-argument', '없는 용품 거부');
@@ -488,7 +499,7 @@ console.log('고양이 용품');
   assert.ok(g.fanNames[uidB]);
   assert.equal((await getDoc(doc(B.db, 'catGoods', `${room}_${cat}`))).get('outfit'), 'scarf', '클라이언트 읽기');
   await rejects(setDoc(doc(B.db, 'catGoods', `${room}_${cat}`), { outfit: 'santa' }), 'permission-denied', '클라이언트 용품 수정 거부');
-  console.log('  츄르 10코인 (잠금 확인 후) + 방석·옷 + 팬 점수');
+  console.log('  츄르 (잠금 확인 후) + 방석·옷 + 팬 점수');
 }
 
 console.log('보안 규칙');

@@ -23,14 +23,14 @@ export const DRINKS = [
 
 /** 코인으로 사는 책상 꾸미기 소품. 한 번 사면 계속 쓰고(users.deskOwned), 하나를 골라 노트북 옆에 둔다 */
 export const DECOS = [
-  { id: 'plant', label: '작은 화분', price: 50 },
-  { id: 'calendar', label: '탁상 달력', price: 60 },
-  { id: 'books', label: '책 더미', price: 80 },
-  { id: 'lamp', label: '스탠드', price: 120 },
-  { id: 'figure', label: '피규어', price: 150 },
-  { id: 'catDoll', label: '고양이 인형', price: 180 },
-  { id: 'rgbKeyboard', label: 'RGB 키보드', price: 220 },
-  { id: 'monitor', label: '듀얼 모니터', price: 300 },
+  { id: 'plant', label: '작은 화분', price: 30 },
+  { id: 'calendar', label: '탁상 달력', price: 35 },
+  { id: 'books', label: '책 더미', price: 50 },
+  { id: 'lamp', label: '스탠드', price: 70 },
+  { id: 'figure', label: '피규어', price: 90 },
+  { id: 'catDoll', label: '고양이 인형', price: 110 },
+  { id: 'rgbKeyboard', label: 'RGB 키보드', price: 130 },
+  { id: 'monitor', label: '듀얼 모니터', price: 180 },
 ] as const;
 
 export type LaptopId = (typeof LAPTOPS)[number]['id'];

@@ -22,13 +22,13 @@ export interface UpgradeDef {
 
 /** 값이 낮은 순 */
 export const CLASS_UPGRADES: readonly UpgradeDef[] = [
-  { id: 'gallery', name: '액자 갤러리', desc: '진열장 위 벽에 우리 반 액자 셋', cost: 300 },
-  { id: 'plants', name: '큰 화분 세트', desc: '구석구석 키 큰 화분', cost: 500 },
-  { id: 'rug', name: '바닥 러그 교체', desc: '큰 테이블 아래 무늬 러그', cost: 800 },
-  { id: 'catTower', name: '고양이 캣타워', desc: '치즈가 좋아하는 3단 캣타워', cost: 1000 },
-  { id: 'stringLights', name: '창가 꼬마전구', desc: '창문 위로 늘어진 전구 줄', cost: 1200 },
-  { id: 'chandelier', name: '샹들리에', desc: '큰 테이블 위 황동 샹들리에', cost: 2000 },
-  { id: 'goldPlaque', name: '금색 반 현판', desc: '카페 벽과 광장 간판이 금빛으로', cost: 3000 },
+  { id: 'gallery', name: '액자 갤러리', desc: '진열장 위 벽에 우리 반 액자 셋', cost: 180 },
+  { id: 'plants', name: '큰 화분 세트', desc: '구석구석 키 큰 화분', cost: 300 },
+  { id: 'rug', name: '바닥 러그 교체', desc: '큰 테이블 아래 무늬 러그', cost: 480 },
+  { id: 'catTower', name: '고양이 캣타워', desc: '치즈가 좋아하는 3단 캣타워', cost: 600 },
+  { id: 'stringLights', name: '창가 꼬마전구', desc: '창문 위로 늘어진 전구 줄', cost: 720 },
+  { id: 'chandelier', name: '샹들리에', desc: '큰 테이블 위 황동 샹들리에', cost: 1200 },
+  { id: 'goldPlaque', name: '금색 반 현판', desc: '카페 벽과 광장 간판이 금빛으로', cost: 1800 },
 ];
 
 export const UPGRADE_BY_ID: Record<UpgradeId, UpgradeDef> = Object.fromEntries(CLASS_UPGRADES.map((u) => [u.id, u])) as Record<UpgradeId, UpgradeDef>;

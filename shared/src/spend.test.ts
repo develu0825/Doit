@@ -12,7 +12,7 @@ describe('cafe menu', () => {
     expect(MENU).toHaveLength(6);
     expect(new Set(MENU.map((m) => m.id)).size).toBe(6);
     for (const m of MENU) {
-      expect(m.price).toBeGreaterThanOrEqual(10);
+      expect(m.price).toBeGreaterThanOrEqual(5);
       expect(m.price).toBeLessThanOrEqual(50);
       expect(m.buff).toBeGreaterThan(0);
       expect(m.buff).toBeLessThanOrEqual(CAFE_BUFF_CAP);
@@ -59,14 +59,14 @@ describe('cafe menu', () => {
 });
 
 describe('desk decor', () => {
-  it('has 8 unique decor items priced 50~300', () => {
+  it('has 8 unique decor items priced 30~180', () => {
     expect(DECOS).toHaveLength(8);
     expect(new Set(DECOS.map((d) => d.id)).size).toBe(8);
     for (const d of DECOS) {
-      expect(d.price).toBeGreaterThanOrEqual(50);
-      expect(d.price).toBeLessThanOrEqual(300);
+      expect(d.price).toBeGreaterThanOrEqual(30);
+      expect(d.price).toBeLessThanOrEqual(180);
     }
-    expect(decoPrice('monitor')).toBe(300);
+    expect(decoPrice('monitor')).toBe(180);
     expect(isDecoId('lamp')).toBe(true);
     expect(isDecoId('latte')).toBe(false);
   });
@@ -82,10 +82,10 @@ describe('name tag', () => {
   it('has unique ids and price tables', () => {
     expect(new Set(TAG_ITEMS.map((t) => t.id)).size).toBe(TAG_ITEMS.length);
     expect(NAME_COLORS.length).toBeGreaterThanOrEqual(6);
-    expect(NAME_COLORS.every((c) => c.price === 100 && /^#[0-9a-f]{6}$/.test(c.color))).toBe(true);
+    expect(NAME_COLORS.every((c) => c.price === 60 && /^#[0-9a-f]{6}$/.test(c.color))).toBe(true);
     expect(TAG_FRAMES.length).toBeGreaterThanOrEqual(3);
-    expect(TAG_FRAMES.every((f) => f.price === 200)).toBe(true);
-    expect(TITLES.every((t) => t.price >= 150 && t.price <= 500 && t.label.length <= 8)).toBe(true);
+    expect(TAG_FRAMES.every((f) => f.price === 120)).toBe(true);
+    expect(TITLES.every((t) => t.price >= 90 && t.price <= 300 && t.label.length <= 8)).toBe(true);
     expect(tagItem('t_focusgod')?.label).toBe('집중의 신');
     expect(tagItem('toString')).toBe(null);
   });
@@ -104,7 +104,7 @@ describe('name tag', () => {
 
 describe('appearance change', () => {
   it('costs coins only when something changes', () => {
-    expect(APPEARANCE_CHANGE_COST).toBe(20);
+    expect(APPEARANCE_CHANGE_COST).toBe(10);
     expect(sameAppearance(DEFAULT_APPEARANCE, { ...DEFAULT_APPEARANCE })).toBe(true);
     expect(sameAppearance(DEFAULT_APPEARANCE, { ...DEFAULT_APPEARANCE, hair: (DEFAULT_APPEARANCE.hair + 1) % 8 })).toBe(false);
   });

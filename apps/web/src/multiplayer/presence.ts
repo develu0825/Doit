@@ -68,7 +68,8 @@ export function bubbleFor(p: Pick<PresenceState, 'state' | 'category' | 'title' 
     // 서버와 같은 상한 안에서만 흘러가게 보인다
     const live = p.studySec + Math.min(150, Math.max(0, (now - p.studyAt) / 1000));
     const time = clock(live);
-    return { text: `작업 중 ${time}`, detail: `${CATEGORIES[p.category].label} · ${short(p.title ?? '', 24)} · ${time}` };
+    // 고른 작업 종류로: 공부 중 / 개발 중 / 디자인 중 / 기획 중 (기타는 작업 중)
+    return { text: `${p.category === 'etc' ? '작업' : CATEGORIES[p.category].label} 중 ${time}`, detail: `${CATEGORIES[p.category].label} · ${short(p.title ?? '', 24)} · ${time}` };
   }
   if (p.state === 'break') return { text: '쉬는 중' };
   return null;

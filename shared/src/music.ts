@@ -6,7 +6,7 @@ import { PLAZA_ROOM, isCafeId } from './cafes';
  */
 
 /** 신청곡 한 곡 값 (코인) */
-export const SONG_COST = 30;
+export const SONG_COST = 15;
 /** 대기열 최대 곡 수 */
 export const QUEUE_MAX = 20;
 /** 한 사람이 대기열에 올려 둘 수 있는 곡 수 */

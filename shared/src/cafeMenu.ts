@@ -20,12 +20,12 @@ export interface MenuItem {
 }
 
 export const MENU: MenuItem[] = [
-  { id: 'americano', label: '아메리카노', price: 15, buff: 0.03, min: 30, desc: '가볍게 정신 차리기', drink: 'icedAmericano' },
-  { id: 'latte', label: '카페라떼', price: 20, buff: 0.05, min: 30, desc: '부드럽게 집중', drink: 'latte' },
-  { id: 'chocoLatte', label: '초코라떼', price: 25, buff: 0.05, min: 40, desc: '당 충전', drink: 'chocoLatte' },
-  { id: 'smoothie', label: '딸기 스무디', price: 30, buff: 0.05, min: 60, desc: '오래가는 상큼함', drink: 'strawberrySmoothie' },
-  { id: 'croissant', label: '크루아상', price: 20, buff: 0.03, min: 60, desc: '든든한 간식' },
-  { id: 'cheesecake', label: '치즈케이크', price: 35, buff: 0.08, min: 40, desc: '마감 직전의 보상' },
+  { id: 'americano', label: '아메리카노', price: 5, buff: 0.03, min: 30, desc: '가볍게 정신 차리기', drink: 'icedAmericano' },
+  { id: 'latte', label: '카페라떼', price: 10, buff: 0.05, min: 30, desc: '부드럽게 집중', drink: 'latte' },
+  { id: 'chocoLatte', label: '초코라떼', price: 15, buff: 0.05, min: 40, desc: '당 충전', drink: 'chocoLatte' },
+  { id: 'smoothie', label: '딸기 스무디', price: 20, buff: 0.05, min: 60, desc: '오래가는 상큼함', drink: 'strawberrySmoothie' },
+  { id: 'croissant', label: '크루아상', price: 10, buff: 0.03, min: 60, desc: '든든한 간식' },
+  { id: 'cheesecake', label: '치즈케이크', price: 20, buff: 0.08, min: 40, desc: '마감 직전의 보상' },
 ];
 
 export const MENU_BY_ID: Record<string, MenuItem> = Object.fromEntries(MENU.map((m) => [m.id, m]));

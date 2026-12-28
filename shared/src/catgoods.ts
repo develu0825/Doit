@@ -13,15 +13,15 @@ export function isCatId(v: unknown): v is CatId {
 }
 
 /** 츄르 한 번 (코인) */
-export const CHURU_COST = 10;
+export const CHURU_COST = 5;
 /** 츄르 먹는 시간, 다시 줄 수 있기까지 (잠금의 busy / until, 돈을 받은 시각부터) */
 export const CHURU_REACT_MS = 3200;
 export const CHURU_COOLDOWN_MS = 10_000;
 /** 츄르 잠금을 잡고 돈을 받기까지 기다리는 시간 (이 동안은 "하는 중") */
 export const CHURU_PAY_MS = 15_000;
 
-export const CUSHION_COST = 200;
-export const OUTFIT_COST = 150;
+export const CUSHION_COST = 120;
+export const OUTFIT_COST = 90;
 
 export type OutfitId = 'scarf' | 'ribbon' | 'bandana' | 'santa';
 export const OUTFITS: readonly { id: OutfitId; name: string }[] = [

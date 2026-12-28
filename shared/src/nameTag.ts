@@ -25,8 +25,8 @@ export interface TagFrame extends TagItem {
   line: string;
 }
 
-export const NAME_COLOR_PRICE = 100;
-export const TAG_FRAME_PRICE = 200;
+export const NAME_COLOR_PRICE = 60;
+export const TAG_FRAME_PRICE = 120;
 
 const C = (id: string, label: string, color: string): NameColor => ({ id, kind: 'color', label, price: NAME_COLOR_PRICE, color });
 const F = (id: string, label: string, bg: string, line: string): TagFrame => ({ id, kind: 'frame', label, price: TAG_FRAME_PRICE, bg, line });
@@ -51,13 +51,13 @@ export const TAG_FRAMES: TagFrame[] = [
 ];
 
 export const TITLES: TagItem[] = [
-  { id: 't_regular', kind: 'title', label: '카페 단골', price: 150 },
-  { id: 't_caffeine', kind: 'title', label: '커피 수혈 중', price: 150 },
-  { id: 't_deadline', kind: 'title', label: '마감 전사', price: 200 },
-  { id: 't_allnight', kind: 'title', label: '밤샘 장인', price: 250 },
-  { id: 't_catlover', kind: 'title', label: '고양이 집사', price: 250 },
-  { id: 't_codefairy', kind: 'title', label: '코딩 요정', price: 300 },
-  { id: 't_focusgod', kind: 'title', label: '집중의 신', price: 500 },
+  { id: 't_regular', kind: 'title', label: '카페 단골', price: 90 },
+  { id: 't_caffeine', kind: 'title', label: '커피 수혈 중', price: 90 },
+  { id: 't_deadline', kind: 'title', label: '마감 전사', price: 120 },
+  { id: 't_allnight', kind: 'title', label: '밤샘 장인', price: 150 },
+  { id: 't_catlover', kind: 'title', label: '고양이 집사', price: 150 },
+  { id: 't_codefairy', kind: 'title', label: '코딩 요정', price: 180 },
+  { id: 't_focusgod', kind: 'title', label: '집중의 신', price: 300 },
 ];
 
 export const TAG_ITEMS: TagItem[] = [...NAME_COLORS, ...TAG_FRAMES, ...TITLES];

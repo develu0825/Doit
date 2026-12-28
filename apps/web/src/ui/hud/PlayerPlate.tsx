@@ -24,16 +24,17 @@ export function PlayerPlate({ onOpen }: { onOpen: () => void }) {
         <div className="mt-1.5">
           <Bar value={xpInLevel} max={xpNeeded} />
         </div>
-        <div className="mt-1.5 flex items-center gap-3 text-xs text-muted">
-          <span className="flex items-center gap-1">
+        {/* 코인·연속·경험치 숫자가 길어져도 줄바꿈되지 않게 (좁으면 경험치가 먼저 줄어든다) */}
+        <div className="mt-1.5 flex items-center gap-2.5 whitespace-nowrap text-xs text-muted">
+          <span className="flex shrink-0 items-center gap-1 tabular-nums">
             <Icon name="coins" size={14} className="text-accent-soft" />
             {Math.floor(profile.coins ?? 0).toLocaleString()}
           </span>
-          <span className="flex items-center gap-1">
+          <span className="flex shrink-0 items-center gap-1 tabular-nums">
             <Icon name="fire" size={14} className="text-accent" />
             {profile.streak ?? 0}일
           </span>
-          <span className="ml-auto text-[11px] text-dim">
+          <span className="ml-auto min-w-0 truncate text-[11px] text-dim tabular-nums">
             {xpInLevel}/{xpNeeded}
           </span>
         </div>

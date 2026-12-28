@@ -29,22 +29,22 @@ describe('반 공동 기금', () => {
 
   it('누적 문턱: 기금이 값에 닿으면 열린다', () => {
     expect(unlockedUpgrades(0)).toEqual([]);
-    expect(unlockedUpgrades(299)).toEqual([]);
-    expect(unlockedUpgrades(300)).toEqual(['gallery']);
-    expect(unlockedUpgrades(1000)).toEqual(['gallery', 'plants', 'rug', 'catTower']);
+    expect(unlockedUpgrades(179)).toEqual([]);
+    expect(unlockedUpgrades(180)).toEqual(['gallery']);
+    expect(unlockedUpgrades(600)).toEqual(['gallery', 'plants', 'rug', 'catTower']);
     expect(unlockedUpgrades(99_999)).toHaveLength(CLASS_UPGRADES.length);
   });
 
   it('다음 목표와 남은 코인', () => {
-    expect(nextUpgrade(0)).toMatchObject({ upgrade: { id: 'gallery' }, prev: 0, left: 300 });
-    expect(nextUpgrade(450)).toMatchObject({ upgrade: { id: 'plants' }, prev: 300, left: 50 });
-    expect(nextUpgrade(3000)).toBeNull();
+    expect(nextUpgrade(0)).toMatchObject({ upgrade: { id: 'gallery' }, prev: 0, left: 180 });
+    expect(nextUpgrade(270)).toMatchObject({ upgrade: { id: 'plants' }, prev: 180, left: 30 });
+    expect(nextUpgrade(1800)).toBeNull();
   });
 
   it('이번 기부로 새로 열린 것만', () => {
-    expect(newlyUnlocked(290, 310)).toEqual(['gallery']);
-    expect(newlyUnlocked(300, 310)).toEqual([]);
-    expect(newlyUnlocked(450, 1250)).toEqual(['plants', 'rug', 'catTower', 'stringLights']);
+    expect(newlyUnlocked(170, 190)).toEqual(['gallery']);
+    expect(newlyUnlocked(180, 190)).toEqual([]);
+    expect(newlyUnlocked(270, 750)).toEqual(['plants', 'rug', 'catTower', 'stringLights']);
   });
 
   it('기부 금액 범위', () => {
@@ -65,7 +65,7 @@ describe('반 공동 기금', () => {
 
 describe('광장 폭죽', () => {
   it('종류와 값', () => {
-    expect(FIREWORKS.every((f) => f.price >= 50)).toBe(true);
+    expect(FIREWORKS.every((f) => f.price >= 30)).toBe(true);
     expect(isFireworkKind('gold')).toBe(true);
     expect(isFireworkKind('nuke')).toBe(false);
     expect(isFireworkKind('toString')).toBe(false);

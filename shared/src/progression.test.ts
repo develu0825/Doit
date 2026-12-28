@@ -27,7 +27,7 @@ describe('applyStudy', () => {
     const { next, gain } = applyStudy(emptyProgress(), { ...base, creditSec: 60 });
     expect(next.xp).toBeCloseTo(1);
     expect(next.statXp.dev).toBeCloseTo(1);
-    expect(next.coins).toBeCloseTo(1 + 10); // 1분 + 첫날 출석 10
+    expect(next.coins).toBeCloseTo(2 + 20); // 1분(2코인) + 첫날 출석 20
     expect(gain.streakStarted).toBe(true);
     expect(next.streak).toBe(1);
   });

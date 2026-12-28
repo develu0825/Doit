@@ -38,8 +38,10 @@ export const FREE_POINTS_PER_LEVEL = 3;
 /** 집중력 1당 XP +1%, 최대 +20% */
 export const FOCUS_BONUS_PER_POINT = 0.01;
 export const FOCUS_BONUS_CAP = 0.2;
-/** 하루 첫 공부 시 연속 출석 보너스 코인 = 10 × min(streak, 7) */
-export const STREAK_COIN_UNIT = 10;
+/** 작업 1분당 코인 */
+export const COINS_PER_MINUTE = 2;
+/** 하루 첫 공부 시 연속 출석 보너스 코인 = 20 × min(streak, 7) */
+export const STREAK_COIN_UNIT = 20;
 export const STREAK_COIN_MAX_DAYS = 7;
 
 export interface Progress {
@@ -105,7 +107,7 @@ export function applyStudy(
 
   const minutes = creditSec / 60;
   const xpGain = minutes * xpMultiplier(bonuses);
-  let coinGain = minutes;
+  let coinGain = minutes * COINS_PER_MINUTE;
 
   let { streak, lastStudyDate } = p;
   let streakStarted = false;

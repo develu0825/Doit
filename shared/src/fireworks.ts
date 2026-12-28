@@ -12,9 +12,9 @@ export interface FireworkDef {
 }
 
 export const FIREWORKS: readonly FireworkDef[] = [
-  { id: 'gold', name: '금빛 폭죽', price: 50 },
-  { id: 'color', name: '오색 폭죽', price: 50 },
-  { id: 'heart', name: '하트 폭죽', price: 100 },
+  { id: 'gold', name: '금빛 폭죽', price: 30 },
+  { id: 'color', name: '오색 폭죽', price: 30 },
+  { id: 'heart', name: '하트 폭죽', price: 60 },
 ];
 
 export const FIREWORK_BY_ID: Record<FireworkKind, FireworkDef> = Object.fromEntries(FIREWORKS.map((f) => [f.id, f])) as Record<FireworkKind, FireworkDef>;
