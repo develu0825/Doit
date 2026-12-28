@@ -164,9 +164,8 @@ function MainScreen() {
         const g = useGameStore.getState();
         const { idle, ext, desk } = useAutoStore.getState();
         const playing = (desk && desk !== 'browser' ? desk : ext) === 'play';
-        // 집중 체크를 놓쳐 멈춘 경우도, 자리 비움 감지로 지금 컴퓨터를 쓰는 게 확인되면 다시 이어 간다
-        const verified = useAutoStore.getState().idlePerm === 'granted' && !idle;
-        if (sess?.status !== 'paused' || (sess.pauseReason === 'focus_missed' && !verified)) return;
+        // 집중 확인은 없앴다. 예전에 확인 창을 못 눌러 멈춘 세션(focus_missed)도 앉아 있으면 그냥 이어 간다
+        if (sess?.status !== 'paused') return;
         if (g.floor !== 1 || !g.seatId || g.away || idle || playing || useStudyStore.getState().busy) return;
         if (document.visibilityState !== 'visible') return;
         studyAction(() => call('resumeSession', { sessionId: sess.id }), 'active');
