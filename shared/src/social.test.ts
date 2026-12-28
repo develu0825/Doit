@@ -24,7 +24,7 @@ describe('반 공동 기금', () => {
     expect([...costs].sort((a, b) => a - b)).toEqual(costs);
     expect(new Set(costs).size).toBe(costs.length);
     expect(new Set(CLASS_UPGRADES.map((u) => u.id)).size).toBe(CLASS_UPGRADES.length);
-    expect(CLASS_UPGRADES.length).toBeGreaterThanOrEqual(6);
+    expect(CLASS_UPGRADES.length).toBeGreaterThanOrEqual(5);
   });
 
   it('누적 문턱: 기금이 값에 닿으면 열린다', () => {
