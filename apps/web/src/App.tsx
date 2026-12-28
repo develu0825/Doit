@@ -20,7 +20,6 @@ import { useStudyStore } from './stores/study';
 import { useAutoStore } from './stores/auto';
 import { Banners } from './ui/hud/Banners';
 import { CharacterWindow } from './ui/hud/CharacterWindow';
-import { FocusCheckModal } from './ui/hud/FocusCheckModal';
 import { ShopWindow } from './ui/hud/ShopWindow';
 import { TimerDock } from './ui/hud/TimerDock';
 import { StatsWindow } from './ui/hud/StatsWindow';
@@ -266,7 +265,6 @@ function MainScreen() {
           <MusicBar onOpen={() => setMusicOpen(true)} />
         </div>
         <Banners />
-        <FocusCheckModal />
         <CafeMenu />
         {charOpen && <CharacterWindow onClose={() => setCharOpen(false)} />}
         {shopOpen && <ShopWindow onClose={() => setShopOpen(false)} />}

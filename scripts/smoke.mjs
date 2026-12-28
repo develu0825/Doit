@@ -180,20 +180,12 @@ hb = await A.call('heartbeat', { sessionId });
 assert.equal(hb.validSec, paused.validSec, '일시정지 중엔 시간 안 쌓임');
 console.log('  일시정지 중 시간 안 쌓임');
 await A.call('resumeSession', { sessionId });
-await rejects(A.call('confirmFocus', { sessionId }), 'failed-precondition', '집중 체크 시간 전 응답 거부');
-
-// 집중 체크를 놓친 상황: 체크 시각을 10분 전으로 당긴다 (응답 기한 5분).
+// 집중 확인은 없앴다: 예전 체크 시각이 지나 있어도 앉아 있으면 계속 작업 중
 await admin.doc(`sessionSecrets/${sessionId}`).set({ focusCheckAt: Timestamp.fromMillis(Date.now() - 600_000) });
-await backdate(60);
 hb = await A.call('heartbeat', { sessionId });
-assert.equal(hb.status, 'paused');
-assert.equal((await admin.doc(`sessions/${sessionId}`).get()).get('pauseReason'), 'focus_missed');
-console.log('  집중 체크 놓치면 자동 일시정지');
-
-await A.call('resumeSession', { sessionId });
-await admin.doc(`sessionSecrets/${sessionId}`).set({ focusCheckAt: Timestamp.fromMillis(Date.now() - 10_000) });
-await A.call('confirmFocus', { sessionId });
-console.log('  기한 안에 집중 체크 응답 성공');
+assert.equal(hb.status, 'active', '집중 확인 없이 계속 작업');
+assert.equal(hb.focusCheckDue, false);
+console.log('  집중 확인 없음 (앉아 있으면 작업 중)');
 
 console.log('성장 (M2)');
 let me = (await admin.doc(`users/${uidA}`).get()).data();

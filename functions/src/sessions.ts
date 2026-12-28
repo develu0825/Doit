@@ -79,10 +79,9 @@ async function settle(tx: Transaction, id: string, uid: string, nowMs: number, g
 
   let creditSec = 0;
   let focusMissed = false;
-  let focusCheckAtMs = Infinity;
+  // 집중 확인은 없앴다: 자리에 앉아 있으면 작업 중이다 (자리 비움은 탭 닫기·자동 감지로 멈춘다)
+  const focusCheckAtMs = Infinity;
   if (s.status === 'active') {
-    const secret = await tx.get(secretRef(id));
-    focusCheckAtMs = (secret.get('focusCheckAt') as Timestamp).toMillis();
     ({ creditSec, focusMissed } = computeCredit({
       lastBeatMs: s.lastBeat.toMillis(),
       nowMs,
