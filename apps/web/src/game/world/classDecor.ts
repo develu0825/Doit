@@ -20,11 +20,39 @@ const box = (out: Poly[], x: number, y: number, z: number, w: number, d: number,
 const onWallR = (x0: number, x1: number, z0: number, z1: number, color: number, yo = 0.6): Poly => ({ color, pts: [P(x0, yo, z0), P(x1, yo, z0), P(x1, yo, z1), P(x0, yo, z1)] });
 
 const WALL_DEPTH = -1e7 + 7;
+
+/** 벽 글씨 해상도 (월드 1 = 이만큼 픽셀) */
+const TEXT_RES = 4;
+/** 오른쪽 벽(+x 로 뻗은 벽)에 붙는 글씨: 평면에 쓰고 세로줄은 그대로, 가로줄만 벽 기울기(0.5)로 비튼 텍스처 */
+function wallText(scene: Phaser.Scene, text: string, color: string) {
+  const key = `walltext:${text}:${color}`;
+  if (scene.textures.exists(key)) return key;
+  const flat = document.createElement('canvas');
+  const fx = flat.getContext('2d')!;
+  const font = `${11 * TEXT_RES}px Galmuri11, sans-serif`;
+  fx.font = font;
+  const w = Math.ceil(fx.measureText(text).width) + 4 * TEXT_RES;
+  const h = 16 * TEXT_RES;
+  flat.width = w;
+  flat.height = h;
+  fx.font = font;
+  fx.fillStyle = color;
+  fx.textAlign = 'center';
+  fx.textBaseline = 'middle';
+  fx.fillText(text, w / 2, h / 2);
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = Math.ceil(h + w / 2);
+  const ox = out.getContext('2d')!;
+  ox.setTransform(1, 0.5, 0, 1, 0, 0);
+  ox.drawImage(flat, 0, 0);
+  scene.textures.addCanvas(key, out);
+  return key;
+}
 const GOLD = 0xe0b04a;
 /** 큰 화분 세트 자리 (빈 구석). 열리면 막힌 칸이 된다 */
 const PLANT_TILES: [number, number][] = [
   [17, 0],
-  [0, 1],
   [17, 13],
 ];
 /** 캣타워 자리 (1층 고양이 구역 왼쪽 구석, 진열장 앞) */
@@ -111,20 +139,6 @@ function drawCafe(scene: Phaser.Scene, map: CafeMap, has: Set<UpgradeId>, short:
   const wall: Poly[] = [];
 
   // 액자 갤러리: 진열장 위 네온사인보다 높은 벽에 액자 셋
-  if (has.has('gallery')) {
-    const frames: [number, number, number, number, number, number][] = [
-      // x0, x1, z0, z1, 그림 색, 무늬 색
-      [1.7 * U, 2.9 * U, 156, 196, 0x8fb5d9, 0xf3e3c6],
-      [3.25 * U, 4.75 * U, 150, 202, 0xf0d9b5, 0xc8643f],
-      [5.1 * U, 6.3 * U, 160, 192, 0x9cc49a, 0x5e7a5a],
-    ];
-    for (const [x0, x1, z0, z1, c1, c2] of frames) {
-      wall.push(onWallR(x0 - 3, x1 + 3, z0 - 3, z1 + 3, 0x3a2c26, 0.4));
-      wall.push(onWallR(x0, x1, z0, z1, c1, 0.6));
-      wall.push(onWallR(x0, x1, z0, z0 + (z1 - z0) * 0.4, c2, 0.7));
-      wall.push(onWallR((x0 + x1) / 2 - 4, (x0 + x1) / 2 + 4, z0 + (z1 - z0) * 0.55, z0 + (z1 - z0) * 0.75, 0xfff4dc, 0.75));
-    }
-  }
 
   // 금색 반 현판: 메뉴판 위
   if (has.has('goldPlaque')) {
@@ -133,11 +147,9 @@ function drawCafe(scene: Phaser.Scene, map: CafeMap, has: Set<UpgradeId>, short:
     wall.push(onWallR(x0 - 2, x1 + 2, 132, 162, 0x7a5a24, 0.4));
     wall.push({ ...onWallR(x0, x1, 134, 160, GOLD, 0.6), colors: [0xb07e2a, 0xb07e2a, 0xffe08a, 0xffe08a] });
     wall.push(onWallR(x0 + 4, x1 - 4, 137.5, 156.5, 0x3a2a18, 0.7));
-    const [tx, ty] = P((x0 + x1) / 2, 1, 147);
-    scene.add
-      .text(tx, ty, `2학년 ${short}`, { fontFamily: 'Galmuri11, sans-serif', fontSize: '11px', color: '#ffe08a', resolution: 2 })
-      .setOrigin(0.5)
-      .setDepth(WALL_DEPTH + 1);
+    // 오른쪽 벽은 x 축을 따라 (화면에서 1:0.5) 기울어 있다. 글씨도 같은 기울기로 비틀어 현판 안에 맞춘다
+    const [tx, ty] = P((x0 + x1) / 2, 0.7, 147);
+    scene.add.image(tx, ty, wallText(scene, `2학년 ${short}`, '#ffe08a')).setOrigin(0.5).setScale(1 / TEXT_RES).setDepth(WALL_DEPTH + 1);
     const [gx, gy] = P((x0 + x1) / 2, 4, 147);
     glow.fillStyle(0xffd27a, 0.12).fillEllipse(gx, gy, 130, 40);
   }
@@ -238,34 +250,4 @@ function drawCafe(scene: Phaser.Scene, map: CafeMap, has: Set<UpgradeId>, short:
     fillPolys(scene.add.graphics().setDepth(depthOf(c + 0.5, r + 0.5)), p);
   }
 
-  // 샹들리에: 큰 테이블 위 (사람보다 높이 걸려 있어 맨 앞에 그린다)
-  if (has.has('chandelier')) {
-    const t = map.furniture.find((f) => f.kind === 'table');
-    if (t) {
-      const cx = (t.col + t.w / 2) * U;
-      const cy = (t.row + t.d / 2) * U;
-      const p: Poly[] = [];
-      const brass = 0xc9a04a;
-      box(p, cx - 0.6, cy - 0.6, 150, 1.2, 1.2, 160, 0x3a2c26);
-      box(p, cx - 3, cy - 3, 140, 6, 6, 10, brass);
-      // 둥근 고리 (팔 여섯)
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        const ax = cx + Math.cos(a) * 22;
-        const ay = cy + Math.sin(a) * 22;
-        box(p, (cx + ax) / 2 - 1, (cy + ay) / 2 - 1, 128, 2, 2, 12, brass);
-        box(p, ax - 2.5, ay - 2.5, 126, 5, 5, 3, brass);
-        box(p, ax - 1.2, ay - 1.2, 129, 2.4, 2.4, 6, 0xf6efe2);
-        box(p, ax - 1, ay - 1, 135, 2, 2, 2.5, 0xffd27a);
-        const [gx, gy] = P(ax, ay, 137);
-        glow.fillStyle(0xffc27a, 0.2).fillCircle(gx, gy, 10);
-      }
-      const [gx, gy] = P(cx, cy, 128);
-      glow.fillStyle(0xffc27a, 0.1).fillEllipse(gx, gy + 6, 120, 60);
-      // 테이블 위에 고이는 빛
-      const [fx, fy] = P(cx, cy, 30);
-      glow.fillStyle(0xffb877, 0.08).fillEllipse(fx, fy, 200, 80);
-      fillPolys(scene.add.graphics().setDepth(8e5), p);
-    }
-  }
 }

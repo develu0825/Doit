@@ -394,18 +394,18 @@ console.log('반 공동 기금');
   await rejects(B.call('donateFund', { amount: 5 }), 'invalid-argument', '최소 금액 미만 거부');
   await rejects(B.call('donateFund', { amount: 1001 }), 'invalid-argument', '한 번 최대 금액 초과 거부');
   await rejects(B.call('donateFund', { amount: 12.5 }), 'invalid-argument', '소수 금액 거부');
-  // 문턱: 액자 180, 화분 300, 러그 480, 캣타워 600, 꼬마전구 720
+  // 문턱: 화분 180, 러그 300, 캣타워 480, 꼬마전구 720
   let r = await B.call('donateFund', { amount: 150 });
   assert.equal(r.fund, 150);
   assert.deepEqual(r.unlocked, [], '첫 문턱 전엔 아무것도 안 열림');
   r = await B.call('donateFund', { amount: 100 });
   assert.equal(r.fund, 250);
-  assert.deepEqual(r.unlocked, ['gallery'], '첫 문턱 넘으면 첫 장식 열림');
+  assert.deepEqual(r.unlocked, ['plants'], '첫 문턱 넘으면 첫 장식 열림');
   assert.equal((await admin.doc(`users/${uidB}`).get()).get('coins'), 750, '기부한 만큼 차감');
   await admin.doc(`users/${uidA}`).update({ coins: 1000 });
   r = await A.call('donateFund', { amount: 500 });
   assert.equal(r.fund, 750);
-  assert.deepEqual(r.unlocked, ['plants', 'rug', 'catTower', 'stringLights'], '한 번에 여러 문턱');
+  assert.deepEqual(r.unlocked, ['rug', 'catTower', 'stringLights'], '한 번에 여러 문턱');
   const fd = (await fundRef.get()).data();
   assert.equal(fd.donors[uidB].total, 250, '사람별 누적');
   assert.equal(fd.donors[uidA].total, 500);

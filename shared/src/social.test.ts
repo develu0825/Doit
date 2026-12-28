@@ -30,21 +30,21 @@ describe('반 공동 기금', () => {
   it('누적 문턱: 기금이 값에 닿으면 열린다', () => {
     expect(unlockedUpgrades(0)).toEqual([]);
     expect(unlockedUpgrades(179)).toEqual([]);
-    expect(unlockedUpgrades(180)).toEqual(['gallery']);
-    expect(unlockedUpgrades(600)).toEqual(['gallery', 'plants', 'rug', 'catTower']);
+    expect(unlockedUpgrades(180)).toEqual(['plants']);
+    expect(unlockedUpgrades(600)).toEqual(['plants', 'rug', 'catTower']);
     expect(unlockedUpgrades(99_999)).toHaveLength(CLASS_UPGRADES.length);
   });
 
   it('다음 목표와 남은 코인', () => {
-    expect(nextUpgrade(0)).toMatchObject({ upgrade: { id: 'gallery' }, prev: 0, left: 180 });
-    expect(nextUpgrade(270)).toMatchObject({ upgrade: { id: 'plants' }, prev: 180, left: 30 });
-    expect(nextUpgrade(1800)).toBeNull();
+    expect(nextUpgrade(0)).toMatchObject({ upgrade: { id: 'plants' }, prev: 0, left: 180 });
+    expect(nextUpgrade(270)).toMatchObject({ upgrade: { id: 'rug' }, prev: 180, left: 30 });
+    expect(nextUpgrade(1200)).toBeNull();
   });
 
   it('이번 기부로 새로 열린 것만', () => {
-    expect(newlyUnlocked(170, 190)).toEqual(['gallery']);
+    expect(newlyUnlocked(170, 190)).toEqual(['plants']);
     expect(newlyUnlocked(180, 190)).toEqual([]);
-    expect(newlyUnlocked(270, 750)).toEqual(['plants', 'rug', 'catTower', 'stringLights']);
+    expect(newlyUnlocked(270, 750)).toEqual(['rug', 'catTower', 'stringLights']);
   });
 
   it('기부 금액 범위', () => {
