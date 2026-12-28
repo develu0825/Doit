@@ -21,6 +21,7 @@ export {
   endSession,
   closeStaleSessions,
   pauseOnLeave,
+  setSessionTask,
 } from './sessions';
 
 /** 연결 확인용. 로그인 여부와 shared 패키지 번들링을 같이 검증한다. */

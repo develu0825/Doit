@@ -321,6 +321,13 @@ console.log('코인 사용처');
   // 효과 중 작업하면 XP +5%
   const xp0 = (await userB()).xp ?? 0;
   const { sessionId: sb } = await B.call('startSession', { category: 'study', title: '수학' });
+  // 지금 하는 작업 바꾸기: 내 세션만, 종류·이름이 바뀐다
+  await B.call('setSessionTask', { sessionId: sb, category: 'design', title: '포트폴리오' });
+  assert.deepEqual((({ category, title }) => ({ category, title }))((await admin.doc(`sessions/${sb}`).get()).data()), { category: 'design', title: '포트폴리오' });
+  await rejects(A.call('setSessionTask', { sessionId: sb, category: 'dev', title: '남의 것' }), 'not-found', '남의 세션 작업 바꾸기 거부');
+  await rejects(B.call('setSessionTask', { sessionId: sb, category: 'nope', title: 'x' }), 'invalid-argument', '없는 작업 종류 거부');
+  await B.call('setSessionTask', { sessionId: sb, category: 'study', title: '수학' });
+  console.log('  지금 하는 작업 바꾸기 (내 세션만)');
   await admin.doc(`sessions/${sb}`).update({ lastBeat: Timestamp.fromMillis(Date.now() - 60_000) });
   const hbB = await B.call('heartbeat', { sessionId: sb });
   const gained = (await userB()).xp - xp0;

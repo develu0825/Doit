@@ -210,6 +210,19 @@ export const startSession = callable<'startSession'>(async (data, uid) => {
   return { sessionId: newRef.id };
 });
 
+export const setSessionTask = callable<'setSessionTask'>(async (data, uid) => {
+  if (!(data.category in CATEGORIES)) throw new HttpsError('invalid-argument', '작업 종류가 올바르지 않아요.');
+  const title = requireString(data.title, '작업 이름', 1, TASK_TITLE_MAX);
+  const ref = sessionRef(data.sessionId);
+  await db().runTransaction(async (tx) => {
+    const s = (await tx.get(ref)).data();
+    if (!s || s.uid !== uid) throw new HttpsError('not-found', '세션을 찾을 수 없어요.');
+    if (s.status === 'done') throw new HttpsError('failed-precondition', '이미 끝난 세션이에요.');
+    tx.update(ref, { category: data.category, title });
+  });
+  return { ok: true };
+});
+
 export const heartbeat = callable<'heartbeat'>(async (data, uid) => {
   const nowMs = Date.now();
   const sess = (await sessionRef(data.sessionId).get()).data();

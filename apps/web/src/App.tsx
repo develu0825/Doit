@@ -36,6 +36,8 @@ import { useCatGoods, useClassFunds } from './hooks/useSpend';
 import { Button } from './ui/kit';
 import { LoginScreen } from './ui/screens/LoginScreen';
 import { OnboardingScreen } from './ui/screens/OnboardingScreen';
+import { useTaskStore } from './stores/task';
+import { TaskChip } from './ui/hud/TaskChip';
 
 /** 화면이 바뀌거나 다른 탭에서 돌아오면 어둠에서 서서히 밝아진다 */
 function ScreenFade({ screen }: { screen: string }) {
@@ -199,7 +201,7 @@ function MainScreen() {
       if (useStudyStore.getState().busy) return;
       if (!sess) {
         askNotificationOnce();
-        studyAction(() => call('startSession', { category: 'dev', title: '작업' }), 'active');
+        studyAction(() => call('startSession', useTaskStore.getState()), 'active');
       } else if (sess.status === 'paused') studyAction(() => call('resumeSession', { sessionId: sess.id }), 'active');
     };
     gameEvents.on('leaveWhileWorking', onLeave);
@@ -242,7 +244,7 @@ function MainScreen() {
         <div className="absolute top-3 right-3 sm:top-4 sm:right-4">
           <SidePanel />
         </div>
-        <div className="absolute bottom-[132px] left-3 z-10 sm:left-4 min-[1250px]:bottom-4">
+        <div className="absolute bottom-[164px] left-3 z-10 sm:left-4 min-[1250px]:bottom-4">
           <ChatBox
             onBubble={sendEmote}
             extra={
@@ -255,11 +257,12 @@ function MainScreen() {
             }
           />
         </div>
-        <div className="absolute inset-x-0 bottom-3 flex justify-center px-3 sm:bottom-4">
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex flex-col items-center gap-1.5 px-3 sm:bottom-4">
+          <TaskChip />
           <TimerDock onOpen={() => setStatsOpen(true)} />
         </div>
         {/* 음악: 좁은 화면에선 채팅 입력줄 위, 넓으면 타이머 옆 오른쪽 아래 */}
-        <div className="absolute right-3 bottom-[176px] sm:right-4 md:bottom-[132px] min-[1250px]:bottom-4">
+        <div className="absolute right-3 bottom-[208px] sm:right-4 md:bottom-[164px] min-[1250px]:bottom-4">
           <MusicBar onOpen={() => setMusicOpen(true)} />
         </div>
         <Banners />

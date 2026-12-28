@@ -10,6 +10,7 @@ import { useAutoStore, type DeskCategory, type ExtCategory } from '../stores/aut
 import { useRoomStore } from '../stores/room';
 import { useStudyStore } from '../stores/study';
 import { studyAction } from './useStudySession';
+import { useTaskStore } from '../stores/task';
 
 /** 딴짓 사이트·앱을 이만큼 계속 보고 있으면 잔다 */
 const PLAY_AFTER_MS = 10 * 60_000;
@@ -65,7 +66,7 @@ export function useAutoPresence() {
         const seat = g.away && g.floor === 1 && g.seatId ? null : freeSeat(buildCafe().seats, 1);
         if (seat) placeAt(seat, 1, 'work');
         const sess = useStudyStore.getState().session;
-        if (!sess) studyAction(() => call('startSession', { category: 'dev', title: '작업' }), 'active');
+        if (!sess) studyAction(() => call('startSession', useTaskStore.getState()), 'active');
         else if (sess.status === 'paused') studyAction(() => call('resumeSession', { sessionId: sess.id }), 'active');
       }
     };

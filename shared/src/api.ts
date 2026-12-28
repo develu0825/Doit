@@ -26,6 +26,8 @@ export interface Api {
   /** 어드민만: 중복 가입 등 계정 하나를 지운다 (작업 기록은 남김) */
   deleteUserAccount: { req: { uid: string }; res: { ok: true } };
   startSession: { req: { category: Category; title: string }; res: { sessionId: string } };
+  /** 지금 하는 작업(종류·이름) 바꾸기. 진행 중이거나 멈춘 내 세션만. 바꾼 뒤 쌓이는 스탯은 새 종류로 */
+  setSessionTask: { req: { sessionId: string; category: Category; title: string }; res: { ok: true } };
   heartbeat: { req: { sessionId: string }; res: HeartbeatRes };
   pauseSession: { req: { sessionId: string }; res: HeartbeatRes };
   resumeSession: { req: { sessionId: string }; res: { ok: true } };
